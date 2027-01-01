@@ -228,7 +228,7 @@ fn milliseconds(value: u8) -> u32 {
 }
 
 /// Moments that the delay is long at this tempo, in tenths of a beat a minute.
-fn delay_moments(value: u8, tempo: u16) -> f32 {
+pub(crate) fn delay_moments(value: u8, tempo: u16) -> f32 {
     let moments = match NOTES.get(usize::from(value)) {
         Some(&(_, ticks)) => {
             let minute = 600.0 * RATE as f32 / f32::from(tempo.max(1));
@@ -252,6 +252,17 @@ pub fn other_unit(value: u8, tempo: u16) -> u8 {
     values.min_by_key(off).unwrap_or(value)
 }
 
+/// What moves with the sound in an effect's picture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Moving {
+    /// Decibels that the compressor takes off.
+    pub less: f32,
+    /// How loud what it listens to was, 1 being full scale.
+    pub heard: f32,
+    /// Where the chorus is in its sway, 0 to 1.
+    pub phase: f32,
+}
+
 /// What an effect remembers from one moment to the next.
 #[derive(Debug, Clone, Copy)]
 pub struct State {
@@ -268,8 +279,10 @@ pub struct State {
     /// Where the chorus is in its sway, or the crusher in the value it holds: 0 to 1.
     phase: f32,
     held: [f32; 2],
-    /// How many decibels the compressor takes off now.
+    /// How many decibels the compressor takes off now, and how loud what it listens to
+    /// was in the last block.
     less: f32,
+    heard: f32,
     /// The sampler types of the filter.
     sampler: SamplerFilter,
     tape: Tape,
@@ -291,10 +304,20 @@ impl State {
         phase: 0.0,
         held: [0.0; 2],
         less: 0.0,
+        heard: 0.0,
         sampler: SamplerFilter::NONE,
         tape: Tape::NONE,
         drum: Drum::NONE,
     };
+
+    /// What the screen shows of it while it runs.
+    pub fn now(&self) -> Moving {
+        Moving {
+            less: self.less,
+            heard: self.heard,
+            phase: self.phase,
+        }
+    }
 
     /// A compressor that listens to `key`, how loud that is for each [`LOOK`] moments of
     /// `block`, and turns `block` down by it.
@@ -433,6 +456,7 @@ impl State {
         };
         let factor = |less: f32| libm::powf(10.0, (gain - less) / 20.0);
         let mut now = factor(self.less);
+        self.heard = 0.0;
         for (n, piece) in block.chunks_mut(LOOK).enumerate() {
             let loudest = match key {
                 Some(key) => key.get(n).copied().unwrap_or(0.0),
@@ -441,6 +465,7 @@ impl State {
                     .flatten()
                     .fold(0.0f32, |peak, value| peak.max(libm::fabsf(*value))),
             };
+            self.heard = self.heard.max(loudest);
             let over = (20.0 * libm::log10f(loudest.max(0.000_001)) - threshold).max(0.0);
             let target = over * share;
             let speed = if target > self.less { down } else { up };

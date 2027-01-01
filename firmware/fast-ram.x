@@ -17,6 +17,8 @@
     *(.text.*13shokado_proto6engine*6Engine6values*)
     *(.text.*13shokado_proto6engine*6Engine8sends_of*)
     *(.text.*13shokado_proto6engine*6Engine9strike_of*)
+    *(.text.*13shokado_proto6engine*6Engine8fill_now*)
+    *(.text.*13shokado_proto6engine*6Engine8run_fill*)
     /* The screens ask for these on the second core, where they aren't built into them. */
     *(.text.*13shokado_proto6engine*6Engine8position*)
     *(.text.*13shokado_proto6engine*10SampleInfo6values*)

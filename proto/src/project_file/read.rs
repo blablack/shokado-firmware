@@ -522,6 +522,8 @@ fn returns(sends: &mut Sends, json: &mut Json) -> Result<(), Error> {
             sends.ping_pong = json.boolean()?;
         } else if name == "eq" {
             list(json, sends.eq.as_flattened_mut())?;
+        } else if name == "fill" {
+            list(json, &mut sends.fill)?;
         } else if name == "cloud" {
             sends.cloud = json.boolean()?;
         } else if name == "shimmer" {

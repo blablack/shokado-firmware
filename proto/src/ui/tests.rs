@@ -2625,3 +2625,137 @@ fn a_resonator_needs_no_sample() {
         (Some(0), u16::MAX)
     );
 }
+
+/// Both fingers where they land, then where they go, then gone.
+fn two_fingers(setup: &mut Setup, from: [(i32, i32); 2], to: &[[(i32, i32); 2]]) {
+    setup.with(|ui, studio| ui.touch_down(from[0].0, from[0].1, studio));
+    setup.with(|ui, studio| ui.pinch(Some(from), studio));
+    for &at in to {
+        setup.with(|ui, studio| ui.touch_move(at[0].0, at[0].1, studio));
+        setup.with(|ui, studio| ui.pinch(Some(at), studio));
+    }
+    setup.with(|ui, studio| ui.touch_up(studio));
+}
+
+fn roll_of(setup: &mut Setup) -> (u32, u32, u8, i32) {
+    setup.with(|ui, studio| {
+        let view = ui.roll_view(studio.project, 0);
+        (view.scroll, view.span, view.low, view.rows)
+    })
+}
+
+#[test]
+fn two_fingers_zoom_and_scroll_the_piano_roll() {
+    let mut setup = Setup::new();
+    setup.press(buttons::TRACKS);
+    setup.with(|ui, _| ui.track = 1);
+    setup.project.tracks[1].kind = KEYS;
+    setup.press(SEQ);
+    let before = roll_of(&mut setup);
+    // Spread sideways: half as much time, and no note is added.
+    two_fingers(
+        &mut setup,
+        [(500, 200), (700, 200)],
+        &[[(470, 200), (730, 200)], [(380, 200), (820, 200)]],
+    );
+    let after = roll_of(&mut setup);
+    assert_eq!(after.1, before.1 / 2, "zoomed in time");
+    assert_eq!(after.3, before.3, "not in pitch");
+    assert!(setup.project.tracks[1].patterns[0].notes().is_empty());
+    // Both upwards: the rows go up with them, so lower keys come into view.
+    two_fingers(
+        &mut setup,
+        [(500, 300), (700, 300)],
+        &[[(500, 270), (700, 270)], [(500, 150), (700, 150)]],
+    );
+    let scrolled = roll_of(&mut setup);
+    assert!(scrolled.2 < after.2, "{scrolled:?} {after:?}");
+    assert_eq!(scrolled.1, after.1);
+    assert!(setup.project.tracks[1].patterns[0].notes().is_empty());
+}
+
+#[test]
+fn a_second_finger_puts_back_the_note_the_first_moved_but_resting_does_not() {
+    let mut setup = two_notes_to_select();
+    setup.tap(Tap::Select);
+    let (x, y) = (170, 420);
+    setup.with(|ui, studio| ui.touch_down(x, y, studio));
+    setup.with(|ui, studio| ui.touch_move(x + 140, y, studio));
+    let moved = starts_of(&setup, 0);
+    assert_ne!(moved, [0, 96], "the note was dragged");
+    // A finger resting changes nothing.
+    setup.with(|ui, studio| ui.pinch(Some([(x + 140, y), (900, 200)]), studio));
+    setup.with(|ui, studio| ui.pinch(Some([(x + 150, y), (902, 201)]), studio));
+    assert_eq!(starts_of(&setup, 0), moved);
+    // Once it moves too, they are two fingers, and the note goes back.
+    setup.with(|ui, studio| ui.pinch(Some([(x + 150, y), (960, 200)]), studio));
+    assert_eq!(starts_of(&setup, 0), [0, 96]);
+    setup.with(|ui, studio| ui.touch_up(studio));
+    assert_eq!(starts_of(&setup, 0), [0, 96]);
+}
+
+#[test]
+fn a_second_finger_undoes_what_the_first_drew_in_the_lane_view() {
+    let mut setup = two_notes_to_select();
+    setup.tap(Tap::Select);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::SeqView);
+    setup.tap(Tap::LaneRow(2));
+    // A tap goes by what was last drawn.
+    setup.draw();
+    let velocities = |setup: &Setup| {
+        let notes = setup.project.tracks[0].patterns[0].notes();
+        notes.iter().map(|note| note.velocity).collect::<Vec<_>>()
+    };
+    setup.with(|ui, studio| ui.touch_down(185, 400, studio));
+    assert_ne!(velocities(&setup), [100, 100], "drawn");
+    setup.with(|ui, studio| ui.pinch(Some([(185, 400), (700, 200)]), studio));
+    setup.with(|ui, studio| ui.pinch(Some([(185, 400), (760, 200)]), studio));
+    assert_eq!(velocities(&setup), [100, 100]);
+}
+
+#[test]
+fn the_menu_clears_every_note_of_the_pattern_and_undo_brings_them_back() {
+    let mut undoing = Undoing::new();
+    undoing.setup.press(SEQ);
+    for step in [0, 4] {
+        let (x, y) = Setup::cell(step, 13);
+        undoing.setup.draw();
+        undoing.setup.with(|ui, studio| ui.touch(x, y, studio));
+        undoing.settle();
+    }
+    let steps = undoing.setup.project.tracks[0].patterns[0].steps;
+    undoing.setup.tap(Tap::Menu);
+    undoing.setup.tap(Tap::ClearNotes);
+    undoing.settle();
+    assert_eq!(undoing.notes(), 0);
+    assert_eq!(undoing.setup.project.tracks[0].patterns[0].steps, steps);
+    undoing.rec_with(buttons::LEFT);
+    assert_eq!(undoing.notes(), 2);
+}
+
+#[test]
+fn the_longest_menu_stays_on_the_screen() {
+    let mut setup = two_notes_to_select();
+    setup.tap(Tap::Menu);
+    setup.draw();
+    let areas = &setup.ui.areas[..setup.ui.area_count];
+    assert!(areas.iter().all(|(area, _)| area.y >= 0), "{areas:?}");
+}
+
+#[test]
+fn the_fill_effect_is_chosen_from_the_menus() {
+    let mut setup = Setup::new();
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Question(Question::FillEffect));
+    setup.tap(Tap::Choose(crate::fill::STUTTER));
+    assert_eq!(setup.project.sends.fill[0], crate::fill::STUTTER);
+    // The master's, from the Mixer's Master tab.
+    for _ in 0..4 {
+        setup.press(buttons::MIXER);
+    }
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Question(Question::FillEffect));
+    setup.tap(Tap::Choose(crate::fill::KILL));
+    assert_eq!(setup.project.sends.fill[TRACKS], crate::fill::KILL);
+}

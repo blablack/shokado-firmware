@@ -138,6 +138,8 @@ pub struct Sends {
     pub freeze: bool,
     /// Low, mid and high of each track, then of the master, -100 to 100 (#169).
     pub eq: [[i8; 3]; TRACKS + 1],
+    /// What each track, then the master, does during a fill (#189), see [`crate::fill`].
+    pub fill: [u8; TRACKS + 1],
 }
 
 impl Sends {
@@ -151,6 +153,7 @@ impl Sends {
         freeze: false,
         loud: false,
         eq: [[0; 3]; TRACKS + 1],
+        fill: [0; TRACKS + 1],
     };
 }
 

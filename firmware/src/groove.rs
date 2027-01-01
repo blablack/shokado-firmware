@@ -56,6 +56,8 @@ use crate::stream::{self, Stream};
 use crate::touch::{self, Touch};
 use crate::{blitter, cache, fast_stack, screen, sdram, watchdog};
 
+/// The delays' memory, and after it the stutters'.
+const DELAY_VALUES: usize = effects::MEMORY + shokado_proto::fill::MEMORY;
 const TEXT: u32 = 0xC450_0000;
 /// A track's own sounds, while the pads try a preset in their place.
 const OWN_SLOTS: u32 = 0xC493_0000;
@@ -79,7 +81,7 @@ const _: () = assert!(TEXT as usize + project_file::TEXT_MAX <= screen::SECOND_P
 const _: () = assert!(screen::SECOND_PICTURE + screen::PICTURE_BYTES <= stream::START);
 const _: () = assert!(stream::END <= POOL);
 /// The delays' memory, at the very end of the big memory. It is cached like the samples.
-const DELAYS: u32 = 0xC800_0000 - (effects::MEMORY * 2) as u32;
+const DELAYS: u32 = 0xC800_0000 - (DELAY_VALUES * 2) as u32;
 /// The reverb's memory, right before the delays'.
 const ROOM: u32 = DELAYS - (reverb::MEMORY * 4) as u32;
 /// The strings of the resonators (#173), right before the reverb's.
@@ -144,6 +146,7 @@ struct Scratch {
 mod audition;
 #[path = "engines.rs"]
 mod engines;
+pub use engines::TABLES_END;
 #[path = "idea.rs"]
 mod idea;
 #[path = "recovery.rs"]
@@ -309,8 +312,7 @@ impl Session {
         engine.set_loudness(loudness);
         // Safe: only the engine uses that memory, and the caller drops the old session
         // first. The delays never read what they haven't written.
-        let delays =
-            unsafe { core::slice::from_raw_parts_mut(DELAYS as *mut i16, effects::MEMORY) };
+        let delays = unsafe { core::slice::from_raw_parts_mut(DELAYS as *mut i16, DELAY_VALUES) };
         engine.set_delay_memory(delays);
         // Safe: the same goes for this memory.
         let room = unsafe { core::slice::from_raw_parts_mut(ROOM as *mut f32, reverb::MEMORY) };
@@ -532,10 +534,10 @@ impl Session {
                 Some(first) => {
                     let (x, y) = place(first);
                     self.screens.touch_move(x, y, &mut studio);
-                    // Two fingers on a waveform zoom it (#182).
+                    // Two fingers zoom a waveform (#182), and move about Seq (#192).
                     let second = points.iter().find(|point| point.finger != id);
                     let both = second.map(|second| [(x, y), place(second)]);
-                    self.screens.pinch(both, &studio);
+                    self.screens.pinch(both, &mut studio);
                 }
                 None => self.screens.touch_up(&mut studio),
             },
@@ -1290,8 +1292,8 @@ impl Session {
             return self.load_table(time, card, volume, (path, number));
         }
         let mut disk = CardDisk::new(card, time);
-        let entry = volume
-            .find(&mut disk, path)?
+        let entry = files::index()
+            .find(volume, &mut disk, path)?
             .filter(|entry| !entry.folder)
             .ok_or("there is no such file")?;
         let (stored, slot) = self.stream.free(self.bank).ok_or("too many samples")?;

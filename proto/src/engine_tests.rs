@@ -2071,3 +2071,22 @@ fn a_take_starts_after_the_count_in() {
     setup.hear(4 * BEAT_MOMENTS + 200);
     assert_eq!(setup.engine.take.finished(), Some(4 * BEAT_MOMENTS));
 }
+
+#[test]
+fn a_kill_silences_its_track_only_while_a_fill_is_on() {
+    for (place, filling, silent) in [
+        (0, false, false),
+        (0, true, true),
+        (1, true, false),
+        (TRACKS, true, true),
+    ] {
+        let mut setup = Setup::new();
+        setup.project.sends.fill[place] = crate::fill::KILL;
+        setup.engine.filling = filling;
+        // The fill has faded in before the short sound starts.
+        setup.hear(1000);
+        setup.on(FIRST_PAD + 1);
+        let heard = setup.hear(100);
+        assert_eq!(loudest(&heard) < 0.000_1, silent, "{place} {filling}");
+    }
+}

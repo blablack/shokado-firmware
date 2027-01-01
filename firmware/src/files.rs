@@ -3,12 +3,13 @@
 
 use core::fmt::Write;
 use core::ptr::addr_of_mut;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use shokado_proto::beeps::Frame;
 use shokado_proto::card::{Block, BLOCK};
 use shokado_proto::crc32_more;
 use shokado_proto::exfat::{
-    find_run, write_one_by_one, Disk, DiskWrite, Entry, Folder, Name, Run, Volume,
+    find_run, write_one_by_one, Disk, DiskWrite, Entry, Folder, Index, Name, Run, Volume,
 };
 use shokado_proto::wav::{self, Player};
 
@@ -19,6 +20,24 @@ use crate::{sdram, watchdog, Output};
 /// Where a file goes in the big memory: behind the picture.
 pub const FILE: u32 = 0xC020_0000;
 pub const FILE_MAX: u64 = 64 << 20;
+
+/// The folders that loading has read (#188), between the wavetables that Random knows and
+/// what arrives from the card while it plays.
+const INDEX: u32 = crate::groove::TABLES_END;
+const _: () = assert!(INDEX as usize + size_of::<Index>() <= crate::stream::START as usize);
+/// The card may have changed since the index was made.
+static STALE: AtomicBool = AtomicBool::new(true);
+
+/// Only loading uses it, one sample at a time.
+pub fn index() -> &'static mut Index {
+    // Safe: only this uses that memory, and each use is over before the next.
+    let index = unsafe { &mut *(INDEX as *mut Index) };
+    if STALE.load(Ordering::Relaxed) {
+        STALE.store(false, Ordering::Relaxed);
+        index.forget();
+    }
+    index
+}
 
 /// The last two blocks of the card, as the same ones are asked for again and again. Not on
 /// the stack, which is small.
@@ -144,6 +163,7 @@ pub fn open_card(time: &mut Millis) -> Result<(Card, Volume), &'static str> {
 pub fn mount(card: &Card, time: &mut Millis) -> Result<Volume, &'static str> {
     let mut disk = CardDisk::new(card, time);
     disk.forget();
+    STALE.store(true, Ordering::Relaxed);
     Volume::mount(&mut disk)
 }
 

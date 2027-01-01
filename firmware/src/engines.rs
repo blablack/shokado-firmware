@@ -16,6 +16,8 @@ use super::*;
 const TABLES: u32 = 0xC493_4000;
 const _: () = assert!(OWN_SLOTS as usize + size_of::<[Slot; SOUNDS]>() <= TABLES as usize);
 const _: () = assert!(TABLES as usize + size_of::<Tables>() <= stream::START as usize);
+/// The first byte behind them, in whole eights.
+pub const TABLES_END: u32 = (TABLES + size_of::<Tables>() as u32).next_multiple_of(8);
 /// Enough of a file to hold everything before its samples.
 const START_BLOCKS: usize = 16;
 /// A wavetable in more pieces on the card than this isn't loaded.

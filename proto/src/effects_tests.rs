@@ -252,3 +252,21 @@ fn an_effect_is_refused_when_it_might_not_fit() {
     steep.settings[0] = 3;
     assert!(!fits(&inserts, (0, 0), steep));
 }
+
+#[test]
+fn a_compressor_says_what_it_takes_off_and_what_it_hears() {
+    let settings = [50, 100, 0, 0];
+    let mut state = State::NONE;
+    let mut block = [[0.9f32; 2]; 256];
+    for _ in 0..20 {
+        block = [[0.9; 2]; 256];
+        state.run(insert(COMPRESSOR, settings), 1200, &mut block, None);
+    }
+    let now = state.now();
+    // 0.9 is -0.9 dB, and the threshold -30 dB.
+    assert!(now.less > 20.0 && now.less < 30.0, "{}", now.less);
+    assert!((now.heard - 0.9).abs() < 0.001, "{}", now.heard);
+    // Off, it says nothing.
+    state.run(chosen(NONE), 1200, &mut block, None);
+    assert_eq!((state.now().less, state.now().heard), (0.0, 0.0));
+}

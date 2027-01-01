@@ -517,6 +517,14 @@ fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
         write!(to, "{between}{value}")?;
     }
     to.write_str("], ")?;
+    if sends.fill != [0; TRACKS + 1] {
+        to.write_str("\"fill\": [")?;
+        for (n, value) in sends.fill.iter().enumerate() {
+            let between = if n == 0 { "" } else { ", " };
+            write!(to, "{between}{value}")?;
+        }
+        to.write_str("], ")?;
+    }
     write!(
         to,
         "\"ping_pong\": {}, \"loud\": {}}}",

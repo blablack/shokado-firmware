@@ -183,6 +183,7 @@ impl Ui {
         match tap {
             Tap::Source(row) => self.mod_row = row,
             Tap::Lane(lane) => {
+                self.keep_lane(lane.into(), studio);
                 self.pencil = Some((lane.into(), None));
                 self.draw_on_lane(at, studio);
             }

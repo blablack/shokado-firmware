@@ -103,7 +103,9 @@ impl Machine {
         let mut engine = Box::new(Engine::new());
         engine.set_loudness(20);
         engine.set_reverb_memory(Box::leak(vec![0.0; reverb::MEMORY].into_boxed_slice()));
-        engine.set_delay_memory(Box::leak(vec![0; effects::MEMORY].into_boxed_slice()));
+        engine.set_delay_memory(Box::leak(
+            vec![0; effects::MEMORY + shokado_proto::fill::MEMORY].into_boxed_slice(),
+        ));
         engine.set_rings_memory(Box::leak(vec![0.0; rings::MEMORY].into_boxed_slice()));
         let take = vec![0; 2 * resample::MOST_FRAMES].into_boxed_slice();
         let take: &'static mut [i16] = Box::leak(take);

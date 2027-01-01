@@ -219,6 +219,8 @@ song's end.
 `effect` (its name, as on the screen), `on`, four `settings`, `ping_pong` and `sidechain`.
 `returns` is what the two sends are set to. With `cloud` true the reverb is a Cloud, and
 `shimmer` is its percent.
+Its `fill` is what each track, then the master, does during a fill, 9 numbers: 0 nothing,
+1 kill, 2 kill lows, 3 gate, 4 stutter, 5 filter, 6 echo throw. Left out when all are 0.
 
 Track and scene names aren't saved yet.
 

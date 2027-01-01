@@ -407,6 +407,7 @@ impl Ui {
         self.pencil = None;
         self.fader = None;
         self.grab = None;
+        self.end_navigating();
     }
 
     /// One shot, gate, loop and round again, for the chosen sound.
@@ -533,7 +534,7 @@ impl Ui {
             | Tap::OtherName
             | Tap::RenameTrack => self.tap_keyboard(tap, studio.project),
             Tap::SeqView | Tap::LaneRow(_) => self.tap_lanes(tap),
-            Tap::Touch(_) | Tap::ClearMoves => self.tap_touch(tap, studio),
+            Tap::Touch(_) | Tap::ClearMoves | Tap::ClearNotes => self.tap_touch(tap, studio),
             Tap::Choose(strength) => self.answer(strength, studio),
             _ => self.tap_project(tap),
         }

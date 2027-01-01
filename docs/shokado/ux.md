@@ -184,6 +184,12 @@ sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried
 - Drag its right end: make it longer or shorter.
 - Double tap a note: delete it.
 - Drag empty space: scroll, both ways.
+- Two fingers (#192, built on 2026-12-31, not tried on the bento): move them together to
+  scroll, spread or pinch them to zoom, sideways for time and up and down for pitch. What is
+  between them stays there. They work over notes and with Select on, and in the automation view
+  for time only. Claude's choices: they count once the second finger moves, so one resting on
+  the screen leaves the first to its note; a note, pattern end or drawing that the first had
+  already changed goes back; each zoom step is half as far apart again, as for the waveform.
 - The grid is 1/4, 1/8, 1/16 or 1/32. Half a bar to 4 bars and 8 to 14 rows are on the screen.
 - Turning knob 3 or 4 right zooms in, in time and in pitch.
 - The view doesn't follow the playhead.
@@ -210,6 +216,11 @@ sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried
   right after what is chosen. A whole pattern is copied and pasted from the menu of Launch,
   which asks before replacing notes. One clipboard holds what was copied last. On the bento
   since 2026-12-28. Where the buttons are was Claude's choice.
+- **Clear notes** in the menu of the notes view takes every note of the pattern away, also those
+  off the screen (#190, built on 2026-12-31, not tried on the bento). Rec and Left bring them
+  back. Claude's choices: the bends and pressure recorded with them go too, the length, lanes,
+  play direction and glitches stay, nothing is asked first, and a long menu has its rows closer
+  together so that it fits.
 - The menu has **Quantize** and **Humanize**, for every note of the pattern (#65, decided on
   2026-12-27). Each asks how strongly: Quantize 100, 50 or 25 % of the way to the grid,
   Humanize a little, some or a lot. On the bento since 2026-12-28. That they are in the menu,
@@ -774,6 +785,15 @@ effect has four knobs:
 
   Tape and Drum were timed on a bento, and Filter, Drive and Delay only together. The others are
   in proportion to them, from a PC. So 7 Tapes fit, or all 18 places with Delay.
+- Each effect's card has a picture of what it does (#193, built on 2026-12-31, not tried on a
+  bento). The compressor: what comes out for what goes in, a dot where the sound is, and how
+  many dB it takes off now. The filter: how loud each pitch comes out. Drive and Tape: what
+  comes out for what goes in, Tape also its wobble. Delay: the echoes over 4 s. Crusher: a
+  wave in steps. Chorus: how late its copies are over the next 4 s, running while it plays.
+  Drum: one hit with its punch and sub. They are pictures to set by, not measurements, and
+  the dim ones are of effects that are off. Claude's choices: all of the looks, the name at
+  the top, Ping-pong in the card's corner, the compressor's key buttons beside its curve, and
+  no dot with a key.
 - All of them sound. A reverb insert from an older project says "Makes no sound yet".
 - The compressor goes from -60 to 0 dB threshold, 1:1 to 20:1, 20 ms to 1 s release and 0.1
   to 100 ms attack. It makes up for half of what it takes off a sound at full scale. The
@@ -936,6 +956,18 @@ Claude's choices:
 - **Fills.** Notes "In fills" play while a fill is on, and "No fills" notes then don't. A fill
   is on in the last bar before a change of scene or of the song's part, during the "Drum fill"
   transition, and from "Fill" in the menu of Seq or Launch until "End fill" or Stop.
+- **Fill effects** (#189, built on 2027-01-01, not tried on a bento or listened to). "Fill
+  effect" in the menu of Tracks chooses what the chosen track does while a fill is on, and in the
+  menu of the Mixer's Master tab what the whole mix does. Claude's choices, one for each:
+  - **Kill**: silence, faded in 4 ms. What rings in the reverb and delay sends goes on.
+  - **Kill lows**: everything below about 300 Hz.
+  - **Gate**: on for half of each 1/16, off for the other half.
+  - **Stutter**: the first 1/16 of sound in the fill, again and again.
+  - **Filter**: a low pass that closes over each bar.
+  - **Echo throw**: the track goes into the delay as well. Not for the whole mix.
+  They come after the inserts and EQ, before the sends. A muted track does nothing. Saved with
+  the project, not with a scene, and not undone, like the mixer. No new button: "Fill" and the
+  last bar before a change are how they are played. One effect at a time for each track.
 - **Play direction.** Seq menu, "Play direction": forwards, backwards, or both ways, every
   other time round backwards. Backwards is the steps in the other order. Notes keep their
   length. Recording into a pattern that goes backwards puts notes where they were heard.

@@ -18,6 +18,7 @@ mod midi;
 mod modulate;
 pub mod monitor;
 mod mpe;
+mod navigate;
 mod new;
 mod pages;
 mod played;
@@ -420,6 +421,8 @@ enum Tap {
     SeqView,
     /// The chosen pattern's recorded bends and pressure go.
     ClearMoves,
+    /// Every note of the pattern, from Seq's menu.
+    ClearNotes,
     /// What a key's pressure, or its slide, changes on the chosen track.
     Touch(bool),
     /// The reverb's type, and holding what rings.
@@ -580,6 +583,8 @@ pub enum Question {
     NewKind,
     /// The effect of the chosen insert.
     Effect,
+    /// What the track, or the master, does during a fill.
+    FillEffect,
 }
 
 pub struct Ui {
@@ -673,6 +678,7 @@ pub struct Ui {
     /// What is being loaded at the start. The splash stays until it is.
     loading: Option<Text>,
     press: Option<roll::Press>,
+    navigate: navigate::Navigate,
     /// What the Mixer's knobs turn: volume, pan, reverb or delay.
     mix_row: u8,
     /// The pad whose levels the knobs set.
@@ -732,6 +738,7 @@ macro_rules! write_fields {
 }
 
 mod effect;
+mod fill;
 mod glitched;
 mod history;
 // After the macro above, which it uses.
@@ -801,6 +808,7 @@ unsafe fn write_own(at: *mut Ui) {
         splash_until: 0,
         loading: None,
         press: None,
+        navigate: navigate::Navigate::NONE,
         mix_row: 0,
         pad_at: 0,
         system_changed: false,

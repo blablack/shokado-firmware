@@ -2,7 +2,9 @@
 //! and says where it can be tapped.
 
 pub(super) mod arrange;
+mod effect_pictures;
 mod engines;
+mod fx;
 pub(super) mod inst;
 pub(super) mod lane;
 mod mix;

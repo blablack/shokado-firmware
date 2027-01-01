@@ -357,3 +357,21 @@ impl Ui {
 pub(super) fn letter(number: usize) -> char {
     (b'A' + number as u8) as char
 }
+
+impl Ui {
+    /// Take every note of the pattern away (#190), with the bends and pressure recorded with
+    /// them. Its length, lanes, direction and glitches stay.
+    pub(super) fn clear_notes(&mut self, studio: &mut Studio) {
+        let number = studio.engine.pattern(self.track);
+        let pattern = &mut studio.project.tracks[self.track].patterns[number];
+        if pattern.remove(|_| true) == 0 {
+            self.say("This pattern has no notes");
+            return;
+        }
+        let place = moves::place(self.track, number);
+        studio.project.moves.remove(|one| one.place == place);
+        self.note = None;
+        self.selection.clear();
+        self.say("Cleared the notes");
+    }
+}

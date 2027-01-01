@@ -44,9 +44,9 @@ pub(super) struct Roll {
     /// The lowest note shown, once something has set it.
     low: Option<u8>,
     /// Number in [`SPANS`], once set.
-    span: Option<u8>,
+    pub span: Option<u8>,
     /// Number in [`ROW_COUNTS`].
-    rows: u8,
+    pub rows: u8,
 }
 
 impl Roll {
@@ -138,6 +138,9 @@ pub(super) struct Press {
     pub to: (i32, i32),
     /// A knob was turned meanwhile, so letting go is no tap.
     pub turned: bool,
+    /// The selected note and the pattern's steps, before the finger came.
+    selected: Option<(u16, u8)>,
+    steps: u16,
 }
 
 impl Press {
@@ -251,6 +254,8 @@ impl Ui {
             moved: false,
             to: at,
             turned: false,
+            selected: self.note,
+            steps: 0,
         }
     }
 
@@ -258,6 +263,7 @@ impl Ui {
     pub(super) fn press_roll(&mut self, at: (i32, i32), studio: &mut Studio) {
         let number = studio.engine.pattern(self.track);
         let view = self.roll_view(studio.project, number);
+        let selected = self.note;
         // The rows stay where they are while notes are put in and moved.
         self.roll[self.track].low = Some(view.low);
         self.roll[self.track].scroll = view.scroll as u16;
@@ -296,7 +302,8 @@ impl Ui {
             end: at.0 >= to - ((to - from) * 2 / 5).min(32),
             again,
         };
-        self.press = Some(self.press_on(grip, at, view, number));
+        let press = self.press_on(grip, at, view, number);
+        self.press = Some(Press { selected, ..press });
         self.choose_key(key, studio.project);
     }
 
@@ -313,7 +320,39 @@ impl Ui {
         } else {
             Grip::Ruler
         };
-        self.press = Some(self.press_on(grip, at, view, number));
+        let steps = studio.project.tracks[self.track].patterns[number].steps;
+        let press = self.press_on(grip, at, view, number);
+        self.press = Some(Press { steps, ..press });
+    }
+
+    /// Forget the finger on the roll, and put back what it had moved.
+    pub(super) fn take_back_press(&mut self, project: &mut Project) {
+        let Some(press) = self.press.take() else {
+            return;
+        };
+        let pattern = &mut project.tracks[press.track].patterns[press.pattern];
+        match press.grip {
+            Grip::Note {
+                start, key, length, ..
+            } => {
+                if press.moved {
+                    self.change_selected(pattern, |note| {
+                        (note.start, note.key, note.length) = (start, key, length);
+                    });
+                }
+                self.note = press.selected;
+            }
+            Grip::End if press.moved => pattern.steps = press.steps,
+            _ => {}
+        }
+    }
+
+    /// The lowest row shown, as near as the track's rows allow.
+    pub(super) fn set_lowest(&mut self, project: &Project, low: i32) {
+        let rows =
+            i32::from(ROW_COUNTS[usize::from(self.roll[self.track].rows) % ROW_COUNTS.len()]);
+        let (from, to) = lowest_rows(project.tracks[self.track].kind, rows);
+        self.roll[self.track].low = Some(low.clamp(from, to) as u8);
     }
 
     /// The finger that is on the screen moved.
@@ -467,7 +506,7 @@ impl Ui {
         }
     }
 
-    fn scroll_to(&mut self, project: &Project, number: usize, tick: i32) {
+    pub(super) fn scroll_to(&mut self, project: &Project, number: usize, tick: i32) {
         let span = self.roll_view(project, number).span;
         let ticks = project.tracks[self.track].patterns[number].ticks();
         let most = most_scroll(ticks, span) as i32;
@@ -552,6 +591,10 @@ impl Ui {
             self.choose_effect(choice, studio.project);
             return;
         }
+        if question == Question::FillEffect {
+            self.choose_fill(choice, studio.project);
+            return;
+        }
         if question == Question::Target {
             self.set_target(choice.into(), studio.project);
             return;
@@ -586,7 +629,8 @@ impl Ui {
             | Question::ReplacePattern
             | Question::Target
             | Question::NewKind
-            | Question::Effect => {}
+            | Question::Effect
+            | Question::FillEffect => {}
         }
         // The selected notes may have moved.
         self.note = None;

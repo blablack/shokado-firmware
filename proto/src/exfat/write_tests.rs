@@ -1071,3 +1071,47 @@ fn free_clusters_are_found() {
         }
     }
 }
+
+/// A card with a folder of samples, their names, and an order that a preset might list them
+/// in, which isn't the folder's.
+fn jumbled(name: &str, files: usize) -> (Ram, Vec<String>) {
+    let mut card = card(name, 16, "4K");
+    let names: Vec<String> = (0..files)
+        .map(|n| format!("Northern Trumpet {n:03} long name.wav"))
+        .collect();
+    for name in &names {
+        save(&mut card, "/Samples", name, b"x").unwrap();
+    }
+    let order = (0..files).map(|n| names[n * 97 % files].clone()).collect();
+    (card, order)
+}
+
+#[test]
+fn an_index_reads_a_folder_once_and_finds_as_without_it() {
+    let (mut card, order) = jumbled("index", 222);
+    let volume = Volume::mount(&mut card).unwrap();
+    let mut index: Box<Index> = unsafe { Box::new_zeroed().assume_init() };
+    index.forget();
+    let mut plain = Counted(&card, 0, u32::MAX);
+    for name in &order {
+        let path = format!("/Samples/{name}");
+        volume.find(&mut plain, &path).unwrap();
+    }
+    let mut disk = Counted(&card, 0, u32::MAX);
+    for name in &order {
+        let path = format!("/samples/{}", name.to_uppercase());
+        let found = index.find(&volume, &mut disk, &path).unwrap().unwrap();
+        let there = volume.find(&mut card.clone(), &format!("/Samples/{name}"));
+        assert_eq!(found.first, there.unwrap().unwrap().first);
+    }
+    std::println!("{} blocks read without an index, {} with", plain.1, disk.1);
+    assert!(disk.1 * 10 < plain.1, "{} against {}", disk.1, plain.1);
+    // What isn't there is said to be missing, as is a missing folder.
+    for path in ["/Samples/Kick.wav", "/Nowhere/Kick.wav"] {
+        let indexed = index
+            .find(&volume, &mut disk, path)
+            .map(|found| found.is_some());
+        let without = volume.find(&mut disk, path).map(|found| found.is_some());
+        assert_eq!(indexed, without, "{path}");
+    }
+}

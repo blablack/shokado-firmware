@@ -124,6 +124,22 @@ impl Side {
     };
 }
 
+/// Where the corner of type `kind` is, as a part of the rate, and how sharp each stage is.
+pub fn corner(kind: usize, cutoff: u8, resonance: u8) -> (f32, f32) {
+    let shape = &SHAPES[kind.min(2)];
+    let part = |value: u8| f32::from(value.min(100)) / 100.0;
+    let cutoff = part(cutoff);
+    let squared = cutoff * cutoff;
+    let curve = if shape.power == 3 {
+        squared * cutoff
+    } else {
+        squared * squared
+    };
+    let at = curve * shape.highest / RATE + shape.lowest;
+    let sharp = shape.resonance * (1.0 + 3.0 * part(resonance) * part(resonance));
+    (at, sharp)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct SamplerFilter {
     sides: [Side; 2],
@@ -140,15 +156,8 @@ impl SamplerFilter {
         let kind = usize::from(kind).min(2);
         let shape = &SHAPES[kind];
         let part = |value: u8| f32::from(value.min(100)) / 100.0;
+        let (at, sharp) = corner(kind, cutoff, resonance);
         let cutoff = part(cutoff);
-        let squared = cutoff * cutoff;
-        let curve = if shape.power == 3 {
-            squared * cutoff
-        } else {
-            squared * squared
-        };
-        let at = curve * shape.highest / RATE + shape.lowest;
-        let sharp = shape.resonance * (1.0 + 3.0 * part(resonance) * part(resonance));
         let stage = Second::new(kind, at, sharp);
         let top = Second::new(0, 15_500.0 / RATE, 0.935);
         let drive = 1.0 / (shape.drive.0 - (1.0 - cutoff) * shape.drive.1);

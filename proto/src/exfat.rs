@@ -4,7 +4,9 @@
 use crate::card::{filesystem, first_partition, Block, Filesystem, BLOCK};
 use core::cell::Cell;
 
+mod index;
 mod write;
+pub use index::Index;
 pub use write::{write_one_by_one, DiskWrite, SAVE_NAME_MAX};
 
 pub type Error = &'static str;

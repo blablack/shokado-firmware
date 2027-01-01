@@ -260,6 +260,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | The sends in smaller steps with the light timing as before (6bb15ef), flashed with REC | **Partly**, 2026-12-31: pads work, and the pad lights shimmer only while the reverb rings, not with the delay |
 | The pad lights driven by a timer's interrupt (#79, ede7b66), flashed with REC | **Better**, 2026-12-31: still shimmers a bit, "a lot less than before". It is on the branch `second-chip-sends`, installed. Next to try for the rest: run the interrupt's code from the chip's fast memory, as it now comes from the QSPI chip (a guess, not measured). Not checked: the time the sends save, the echoes' 11 ms, resampling |
 | Bug fixes and speed-ups from reading all of the code, 2026-12-31: among them searching the card for free room a byte at a time, microSD mode's answers, what keeps the bento from turning itself off, and the reverb's settings worked out every 32 moments on the second chip too (#186) | **Not tried on a bento**, only in the tests and the emulator. On a PC the sends take less than a third of the time they did, in the second chip's steps of two moments. The card's part hasn't run on a real card. It changes `bento2.bin` too: keep the installed one (ede7b66) at hand, as 36bc083 passed in the emulator and still didn't run |
+| Effect pictures (#193), two fingers in Seq (#192), Clear notes (#190), fill effects (#189) and the folder index for loading (#188), 2027-01-01 | **Not tried on a bento**, only in the tests and the emulator. Loading isn't timed: in a test on a PC, finding 222 samples listed out of folder order took 85 card blocks instead of 10,285 |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -458,6 +459,9 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   or the M4 stops answering, the M7 draws.
 - `firmware/src/load.rs`: loading a build over USB, with the memory map. `put.rs` takes a file
   for the card the same way.
+- `proto/src/fill.rs`: what a track or the mix does during a fill (#189). `exfat/index.rs`: the
+  folders a load has read (#188). `ui/navigate.rs`: two fingers on Seq (#192).
+  `ui/pages/effect_pictures.rs`: the pictures of the inserts (#193).
 - `proto/`: serial protocol, shared logic that is testable on the PC. `engine.rs` (voices and
   sequencer), `effects.rs` (the inserts), `sends.rs` and `reverb.rs` (the two sends; their and the delays'
   memory is at the end of the big memory), `project.rs` and `project_file.rs` (the song and its JSON file, `docs/shokado/formats.md`), `sample.rs`
@@ -623,7 +627,7 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   The emulator tests fail if less than 4 KB stays untouched. Saving a project goes deepest,
   about 10 KB.
 - The flash slot holds 128 KB, and the build is 118 KB since the sound engine (60 KB before
-  it). It only matters for flashing. Builds loaded over USB can be 448 KB (`memory-ram.x`; since 2026-12-30 `tools/image.py` inlines less in these builds, not in the flashed one, which frees room and costs the sound about 4 points of its time), and on
+  it). It only matters for flashing. Builds loaded over USB can be 448 KB (`memory-ram.x`; since 2026-12-30 `tools/image.py` inlines less in these builds, not in the flashed one, which frees room and costs the sound about 4 points of its time, measured at an inline threshold of 75; since 2027-01-01 it is 25, not measured), and on
   2026-12-29 this one had only 9 KB to spare. Step 5 replaces
   all of stock and has far more room.
 - Speed of the engine, counted in the emulator on 2026-12-23: about 640,000 instructions per

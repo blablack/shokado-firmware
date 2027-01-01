@@ -12,6 +12,7 @@ use crate::cutoff;
 use crate::effects::{self, CHAINS};
 use crate::eq::{self, Eq};
 use crate::fault;
+use crate::fill;
 use crate::glitch::{Glitch, CUT, MOST_START};
 use crate::granular::{Buffer, Clouds};
 use crate::instrument::{FIRST_WAVE, POSITION, POSITION_OF_STRIKE, SECOND_WAVE};
@@ -1299,6 +1300,8 @@ pub struct Engine {
     pub filling: bool,
     /// What the inserts remember, two for each track and two for the master.
     effects: [[effects::State; 2]; CHAINS],
+    /// What each track and the master do during a fill.
+    fills: [fill::State; CHAINS],
     /// For how many moments nothing has gone into or come out of each track's inserts.
     still: [u32; TRACKS],
     /// Where a track with inserts is mixed, before they change it.
@@ -1375,6 +1378,7 @@ impl Engine {
             touch: (0, Express::STILL),
             filling: false,
             effects: [[effects::State::NONE; 2]; CHAINS],
+            fills: [fill::State::NONE; CHAINS],
             still: [0; TRACKS],
             buses: [[[0.0; 2]; BLOCK]; TRACKS],
             levels: [[0.0; 2]; METERS],
@@ -1443,6 +1447,7 @@ impl Engine {
             addr_of_mut!((*new).last).write([Played::NONE; TRACKS]);
             for number in 0..CHAINS {
                 addr_of_mut!((*new).effects[number]).write([effects::State::NONE; 2]);
+                addr_of_mut!((*new).fills[number]).write(fill::State::NONE);
             }
             addr_of_mut!((*new).still).write([0; TRACKS]);
             addr_of_mut!((*new).buses).write_bytes(0, 1);
@@ -1465,7 +1470,8 @@ impl Engine {
         }
     }
 
-    /// Give the delays their memory, [`effects::MEMORY`] values.
+    /// Give the delays their memory, [`effects::MEMORY`] values, followed by the stutters',
+    /// [`fill::MEMORY`] more. Without those a stutter leaves the sound as it is.
     pub fn set_delay_memory(&mut self, memory: &'static mut [i16]) {
         self.delays = Some(memory);
     }
@@ -1596,6 +1602,11 @@ impl Engine {
             .iter()
             .filter(|voice| voice.stage != Stage::Off)
             .count()
+    }
+
+    /// What moves with the sound in insert `n` of a chain, for its picture.
+    pub fn insert_now(&self, chain: usize, n: usize) -> effects::Moving {
+        self.effects[chain][n].now()
     }
 
     /// How loud a meter is, left and right, 1 being as loud as it can be. Those of the
@@ -2366,7 +2377,8 @@ impl Engine {
                 .iter()
                 .any(|insert| insert.on && effects::sounds(insert.kind));
             let shaped = !eq::is_flat(source.project.sends.eq[track]);
-            if changed || shaped || self.sends_of(source.project, track) != [0; 2] {
+            let loops = self.fills[track].loops();
+            if changed || shaped || loops || self.sends_of(source.project, track) != [0; 2] {
                 apart |= 1 << track;
                 self.buses[track] = [[0.0; 2]; BLOCK];
             }
@@ -2406,7 +2418,8 @@ impl Engine {
             }
             done += now;
         }
-        self.run_effects(source, apart);
+        let fill = self.fill_now(source.project, tempo);
+        self.run_effects(source, apart, fill);
         self.limit();
         self.loud = source.project.sends.loud;
         self.record_take();
@@ -2497,19 +2510,23 @@ impl Engine {
     /// The inserts of each track, then what comes back from the sends, then the master's
     /// inserts on everything together. A track without any that sound still runs, which makes
     /// its effects forget.
-    fn run_effects(&mut self, source: &Source, apart: u32) {
+    fn run_effects(&mut self, source: &Source, apart: u32, (filling, time): (bool, fill::Time)) {
         let project = source.project;
         let way = self.way(project, self.tick.saturating_sub(1));
         for track in 0..TRACKS {
             // Nothing goes in, and for a while nothing has come out: its inserts have nothing
             // left to say, so they aren't run until something comes (#151).
             let silent = apart & (1 << track) == 0 || loudest(&self.buses[track]) <= sends::QUIET;
-            if apart & (1 << track) == 0 || silent && self.still[track] > sends::QUIET_FOR {
+            let idle = silent && self.still[track] > sends::QUIET_FOR && !self.fills[track].loops();
+            if apart & (1 << track) == 0 || idle {
                 self.effects[track] = [effects::State::NONE; 2];
+                let kind = project.sends.fill[track];
+                self.fills[track].wait((kind, filling && project.tracks[track].mute == 0));
                 self.eqs[track] = Eq::NONE;
                 continue;
             }
             self.run_chain(project, track);
+            self.run_fill(project, track, (filling, time));
             let out = meter(&mut self.levels[track], &self.buses[track], 1.0);
             self.still[track] = if silent && out <= sends::QUIET {
                 self.still[track].saturating_add(BLOCK as u32)
@@ -2523,6 +2540,10 @@ impl Engine {
                 if let Some(Way::Echo(share)) = way {
                     self.returns
                         .throw(transition::thrown(share), &self.buses[track]);
+                }
+                if filling && project.sends.fill[track] == fill::ECHO {
+                    self.returns
+                        .throw(transition::thrown(1.0), &self.buses[track]);
                 }
             }
             let mix = mix_of(&mut self.block, &mut self.direct, goes);
@@ -2550,10 +2571,47 @@ impl Engine {
         }
         self.run_chain(project, TRACKS);
         self.run_sweep(project);
+        self.run_fill(project, TRACKS, (filling, time));
         let raw = meter(&mut self.levels[MASTER_METER], &self.block, self.master);
         if raw > 1.0 {
             self.clipped = CLIP_SHOWN;
         }
+    }
+
+    /// Whether a fill is on for this block, and where in the bar it starts.
+    #[inline(never)] // not in the fast memory, see fast-ram.x
+    fn fill_now(&self, project: &Project, tempo: u32) -> (bool, fill::Time) {
+        let playing = self.playing && self.counting == 0;
+        let per_moment = (tempo * BEAT) as f32 / TICK as f32;
+        let (ends, at) = if playing {
+            let tick = self.tick.saturating_sub(1);
+            let end = (tick % BAR) as f32 + self.count as f32 / TICK as f32;
+            let start = end - BLOCK as f32 * per_moment;
+            let at = (start + BAR as f32) % BAR as f32;
+            (self.ends_a_section(project, tick), at)
+        } else {
+            let turns = u64::from(self.clock) * u64::from(tempo * BEAT);
+            let turns = turns % (u64::from(TICK) * u64::from(BAR));
+            (false, turns as f32 / TICK as f32)
+        };
+        (self.filling || ends, fill::Time { at, per_moment })
+    }
+
+    /// What a track, or the master, does during a fill. A muted track does nothing.
+    #[inline(never)] // not in the fast memory, see fast-ram.x
+    fn run_fill(&mut self, project: &Project, place: usize, (filling, time): (bool, fill::Time)) {
+        let block = if place == TRACKS {
+            &mut self.block
+        } else {
+            &mut self.buses[place]
+        };
+        let muted = place < TRACKS && project.tracks[place].mute != 0;
+        let kind = (project.sends.fill[place], filling && !muted);
+        // The stutters' memory is after the delays'.
+        let memory = self.delays.as_deref_mut();
+        let memory = memory.and_then(|memory| memory.get_mut(effects::MEMORY..));
+        let slice = memory.and_then(|memory| fill::slice(memory, place));
+        self.fills[place].run(kind, time, block, slice);
     }
 
     /// The sweep on the whole mix, on the way into a scene that asks for one.

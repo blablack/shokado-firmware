@@ -120,6 +120,15 @@ impl Ui {
         self.zoom.around = point;
     }
 
+    /// Whether something lies over the page.
+    pub(super) fn covered(&self) -> bool {
+        self.menu_open
+            || self.question.is_some()
+            || self.naming.is_some()
+            || self.asking.is_some()
+            || self.missing.is_some()
+    }
+
     /// Whether a finger here is on the waveform, with nothing lying over it.
     fn on_waveform(&self, (x, y): (i32, i32), project: &Project) -> bool {
         let track = &project.tracks[self.track];
@@ -129,14 +138,9 @@ impl Ui {
             _ => return false,
         };
         let sample = track.slots[usize::from(self.chosen[self.track])].sample;
-        let covered = self.menu_open
-            || self.question.is_some()
-            || self.naming.is_some()
-            || self.asking.is_some()
-            || self.missing.is_some();
         self.page == Page::Inst
             && self.shown_tab(project) == 0
-            && !covered
+            && !self.covered()
             && sample != 0
             && (0..WIDTH as i32).contains(&x)
             && rows.contains(&y)
@@ -191,10 +195,15 @@ impl Ui {
         }
     }
 
-    /// Two fingers on the screen, or not any more. Spread on the waveform they zoom in,
-    /// pinched they zoom out, and what is between them stays there.
-    pub fn pinch(&mut self, fingers: Option<[(i32, i32); 2]>, studio: &Studio) {
+    /// Two fingers on the screen, or not any more. Spread on the waveform or on Seq they
+    /// zoom in, pinched they zoom out, and what is between them stays there.
+    pub fn pinch(&mut self, fingers: Option<[(i32, i32); 2]>, studio: &mut Studio) {
+        if let (Some(fingers), Page::Seq) = (fingers, self.page) {
+            self.navigate_roll(fingers, studio);
+            return;
+        }
         let Some([one, other]) = fingers else {
+            self.end_navigating();
             // The finger that stays doesn't take hold again.
             self.grab = self.grab.filter(|grab| grab.apart == 0);
             return;

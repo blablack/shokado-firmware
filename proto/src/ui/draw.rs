@@ -72,7 +72,7 @@ impl Ui {
             Page::Scene => self.draw_scenes(canvas, studio),
             Page::Song => self.draw_song(canvas, studio),
             Page::Mixer => self.draw_mixer(canvas, studio),
-            Page::Fx => self.draw_fx(canvas, studio.project),
+            Page::Fx => self.draw_fx(canvas, studio),
             Page::Proj => self.draw_proj(canvas, studio),
         }
         self.draw_bar(canvas, studio);
@@ -116,11 +116,13 @@ impl Ui {
         match self.page {
             Page::Tracks if self.split.on() => &[
                 ("One track", Tap::Split),
+                ("Fill effect", Tap::Question(Question::FillEffect)),
                 ("Voice priority", Tap::Question(Question::Priority)),
                 ("Output", Tap::Question(Question::Output)),
             ],
             Page::Tracks => &[
                 ("Split pads", Tap::Split),
+                ("Fill effect", Tap::Question(Question::FillEffect)),
                 ("Rename track", Tap::RenameTrack),
                 ("Pressure", Tap::Touch(false)),
                 ("Slide", Tap::Touch(true)),
@@ -138,6 +140,7 @@ impl Ui {
                 ("Automation", Tap::SeqView),
                 ("Quantize", Tap::Question(Question::Quantize)),
                 ("Humanize", Tap::Question(Question::Humanize)),
+                ("Clear notes", Tap::ClearNotes),
                 ("Clear expression", Tap::ClearMoves),
                 ("Play direction", Tap::Question(Question::Direction)),
                 ("Keep faults", Tap::KeepFaults),
@@ -164,6 +167,9 @@ impl Ui {
                 ("Save as new scene", Tap::SaveScene),
                 ("Rename scene", Tap::RenameScene),
             ],
+            Page::Mixer if self.shown_tab(project) == MASTER_TAB => {
+                &[("Fill effect", Tap::Question(Question::FillEffect))]
+            }
             Page::Song if jamming => &[("End jam", Tap::Jam)],
             Page::Song => &[("Record jam", Tap::Jam)],
             Page::Inst if self.shown_tab(project) == PRESETS_TAB => &[
@@ -210,11 +216,13 @@ impl Ui {
         };
         let fill = matches!(self.page, Page::Seq | Page::Launch).then_some((fill, Tap::Fill));
         let count = items.len() + usize::from(fill.is_some());
-        let high = count as i32 * 56 + 12;
+        // A long menu has its rows closer together, to stay on the screen.
+        let apart = ((BOTTOM - 16) / count.max(1) as i32).min(56);
+        let high = count as i32 * apart + 12;
         let popup = Rect::new(908, BOTTOM - 4 - high, 368, high);
         draw_popup(canvas, popup, 10);
         for (n, (label, tap)) in items.iter().copied().chain(fill).enumerate() {
-            let rect = Rect::new(916, popup.y + 8 + n as i32 * 56, 352, 52);
+            let rect = Rect::new(916, popup.y + 8 + n as i32 * apart, 352, apart - 4);
             self.push_button(canvas, rect, (label, Face::S22), Style::Plain, tap);
         }
     }
@@ -337,6 +345,10 @@ impl Ui {
             }
             Question::Effect => {
                 self.draw_effect_question(canvas, project);
+                return;
+            }
+            Question::FillEffect => {
+                self.draw_fill_question(canvas, project);
                 return;
             }
         };

@@ -54,8 +54,8 @@ def out_dir():
 
 # A build loaded over USB must fit in 448 KB, the flashed one has 768 KB. Less inlining than
 # the usual 225 makes room in the first, and costs the sound some of its time: with 12 voices, 43% as usual, 45% at 100 and 47% at 75,
-# measured on 2026-12-30.
-SMALLER = "-C llvm-args=--inline-threshold=75"
+# measured on 2026-12-30. At 25 since the effect pictures and fills (#193, #189), not measured.
+SMALLER = "-C llvm-args=--inline-threshold=25"
 
 
 def stock(name):

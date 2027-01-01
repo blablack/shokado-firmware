@@ -194,6 +194,10 @@ impl Ui {
             self.clear_moves(studio);
             return;
         }
+        if tap == Tap::ClearNotes {
+            self.clear_notes(studio);
+            return;
+        }
         let project = &mut *studio.project;
         let Tap::Touch(slide) = tap else {
             return;
