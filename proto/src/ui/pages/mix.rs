@@ -265,30 +265,25 @@ fn draw_knob(canvas: &mut Canvas, rect: Rect, label: &str, value: i8, color: u16
     let shown = text(format_args!("{value}"));
     canvas.text(inner, shown.as_str(), Face::B18, TEXT, Align::Right);
     let (x, y) = (rect.x + rect.wide / 2, rect.y + 82);
-    let body = Rect::new(x - RADIUS, y - RADIUS, 2 * RADIUS, 2 * RADIUS);
-    canvas.round(body, RADIUS, PANEL);
+    canvas.mask(Mask::Knob, (x, y), PANEL);
     // Where this much of the way is, at this far from the middle: 0 is at the top, and the
     // ends are 135 degrees to each side.
     let place = |hundredths: i32, out: i32| {
         let turn = (hundredths as f32 * 0.003_75 + 1.0) % 1.0;
         let across = sine(turn) * out as f32;
         let up = sine((turn + 0.25) % 1.0) * out as f32;
-        (x + across as i32, y - up as i32)
+        (x as f32 + across, y as f32 - up)
     };
     for step in -10..=10 {
         let at = step * 10;
         let (dot_x, dot_y) = place(at, RADIUS + 8);
         let lit =
             at == 0 || at.signum() == i32::from(value).signum() && at.abs() <= value.abs().into();
-        canvas.fill(
-            Rect::new(dot_x - 2, dot_y - 2, 5, 5),
-            if lit { color } else { PANEL },
-        );
+        let dot = (libm::roundf(dot_x) as i32, libm::roundf(dot_y) as i32);
+        canvas.mask(Mask::Dot, dot, if lit { color } else { PANEL });
     }
-    for out in (10..RADIUS - 3).step_by(3) {
-        let (dot_x, dot_y) = place(value.into(), out);
-        canvas.fill(Rect::new(dot_x - 2, dot_y - 2, 5, 5), WHITE);
-    }
+    let pointer = [10, RADIUS - 5].map(|out| place(value.into(), out));
+    canvas.stroke(pointer, 5.0, WHITE, PANEL);
 }
 
 /// The reverb: a room round the sound, with a ring for each fifth of the way up.
@@ -303,7 +298,7 @@ fn draw_room(canvas: &mut Canvas, middle: i32, value: u8, color: u16) {
         let faded = shade(color, PANEL, (100 - (ring - 1) * 17) as u32);
         canvas.outline(rect, wide.min(high) / 2, faded, 2);
     }
-    canvas.round(Rect::new(middle - 9, AT - 9, 18, 18), 9, color);
+    canvas.mask(Mask::Hub, (middle, AT), color);
 }
 
 /// The delay: the hit and its repeats, each as much weaker as less is sent.

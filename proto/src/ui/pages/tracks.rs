@@ -103,7 +103,7 @@ impl Ui {
         let (kind, left) = if looks::is_empty(track) {
             ("Empty", 12)
         } else {
-            look.draw_icon(canvas, (x + 10, 21), INK);
+            look.draw_icon(canvas, (x + 10, 21), (INK, color));
             (look.name(), 40)
         };
         // The preset's name, as much of it as fits.

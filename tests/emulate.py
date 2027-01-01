@@ -3980,6 +3980,38 @@ def test_recovery():
     check_writes(b, off=True)
 
 
+def test_full_battery_while_off():
+    """A battery that gets full while off is written into the settings on the card."""
+    disk = exfat_image.Image()
+    pads = ", ".join(["[1000, 800]"] * 16)
+    old = f'{{"pads": [{pads}], "battery": [4000, 65535, 0], "last": "Song"}}'
+    disk.file(disk.folder(disk.root, "Shokado"), "system.json", old.encode())
+    disk.check()
+    blocks = len(disk.data) // 512
+    kept = []
+
+    def session(b):
+        yield from greet(b)
+        for n in range(blocks):
+            b.card.blocks[2048 + n] = bytes(disk.data[n * 512 : n * 512 + 512])
+        b.audio_chip.usb_meter = USB_5V
+        yield from hold_power(b, 2.5)
+        b.card.writable = True
+        # 4.08 V, with the charger done.
+        b.audio_chip.meter, b.audio_chip.status = 0x1004, 0
+        yield from receive_text(b, b"# groove ok: saved /Shokado/system.json")
+        yield from wait_seconds(b, 2)
+        kept.append(b"".join(b.card.blocks[2048 + n] for n in range(blocks)))
+        yield from hold_power(b, 1.2)
+        raise AssertionError("the press did not restart")
+
+    b = Bento(session, tick=640_000).run()
+    check_writes(b, off=True)
+    assert b.restarted
+    assert b'"battery": [4000, 0, 4079]' in kept[0]
+    assert b'"last": "Song"' in kept[0]
+
+
 def test_start_up():
     """The groovebox opens with the last project or the template, as set on the System page,
     and not with what the bento restarted over the last time."""

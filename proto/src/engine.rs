@@ -41,6 +41,10 @@ const FEWEST: usize = 6;
 const TOO_SLOW: u32 = 75;
 /// Below this there is room to try one more.
 const EASY: u32 = 55;
+/// Half a second of fills, and the holes in it that are too many (#116). A voice goes when
+/// that happens twice in a row, not for one hiccup.
+const CARD_LOOK_FILLS: u16 = 94;
+const TOO_MANY_HOLES: u32 = 64;
 /// Sound is made in pieces of this many moments, or shorter up to a tick.
 const BLOCK: usize = 32;
 const _: () = assert!(BLOCK == sidechain::LOOK * sidechain::PIECES);
@@ -195,9 +199,12 @@ struct Voice {
     window_at: u32,
     /// Working out a filter takes a while, so it is kept until the sound changes.
     filter: Filter,
+    /// It had a hole since the card was last looked at.
+    starved: bool,
 }
 
 const SILENT: Voice = Voice {
+    starved: false,
     stage: Stage::Off,
     track: 0,
     slot: 0,
@@ -1285,6 +1292,10 @@ pub struct Engine {
     most: usize,
     /// Sounds were just faded out, so the next timing still has them in it.
     settling: bool,
+    /// The fills and holes since the card was last looked at, and whether it was behind.
+    card_fills: u16,
+    holes_seen: u32,
+    card_behind: bool,
     /// Sounds faded out for taking too long to make.
     dropped: u32,
     /// The metronome, the click being made, and what of it goes into the block.
@@ -1370,6 +1381,9 @@ impl Engine {
             most: MOST,
             settling: false,
             dropped: 0,
+            card_fills: 0,
+            holes_seen: 0,
+            card_behind: false,
             click: click::Settings::DEFAULT,
             clicking: click::Sound::SILENT,
             clicks: [0.0; BLOCK],
@@ -1435,6 +1449,9 @@ impl Engine {
             addr_of_mut!((*new).most).write(MOST);
             addr_of_mut!((*new).settling).write(false);
             addr_of_mut!((*new).dropped).write(0);
+            addr_of_mut!((*new).card_fills).write(0);
+            addr_of_mut!((*new).holes_seen).write(0);
+            addr_of_mut!((*new).card_behind).write(false);
             addr_of_mut!((*new).click).write(click::Settings::DEFAULT);
             addr_of_mut!((*new).clicking).write(click::Sound::SILENT);
             addr_of_mut!((*new).clicks).write_bytes(0, 1);
@@ -1499,6 +1516,7 @@ impl Engine {
     /// Tell how long the last piece of sound took to make, in percent of its playing time.
     /// Too long fades out as many sounds as it takes, and no more are started than that.
     pub fn keep_up(&mut self, load: u32) {
+        self.keep_card_up();
         if core::mem::take(&mut self.settling) {
             return;
         }
@@ -1516,21 +1534,35 @@ impl Engine {
         }
     }
 
+    /// When the card stays behind, one of the voices that it leaves with holes goes, as
+    /// holes are worse than a voice less (#116).
+    fn keep_card_up(&mut self) {
+        self.card_fills += 1;
+        if self.card_fills < CARD_LOOK_FILLS {
+            return;
+        }
+        self.card_fills = 0;
+        let behind = self.gaps.wrapping_sub(self.holes_seen) >= TOO_MANY_HOLES;
+        self.holes_seen = self.gaps;
+        if behind && self.card_behind {
+            let starved = self.voices.iter_mut().filter(|voice| voice.starved);
+            if fade_first(starved) {
+                self.dropped += 1;
+            }
+        }
+        self.card_behind = behind;
+        for voice in &mut self.voices {
+            voice.starved = false;
+        }
+    }
+
     /// Sounds that aren't on their way out already.
     fn sounding(&self) -> usize {
         self.voices.iter().filter(|voice| voice.sounds()).count()
     }
 
-    /// A voice of the lowest priority goes: those already let go first, then the oldest.
     fn fade_oldest(&mut self) {
-        let oldest = self
-            .voices
-            .iter_mut()
-            .filter(|voice| voice.sounds())
-            .min_by_key(|voice| (voice.rank, voice.stage != Stage::Release, voice.age));
-        if let Some(voice) = oldest {
-            kill(voice);
-        }
+        fade_first(self.voices.iter_mut());
     }
 
     /// What a voice needs from the card, if it plays a streamed sample.
@@ -2040,6 +2072,7 @@ impl Engine {
         let push = f32::from(struck.velocity.clamp(1, 127)) / 127.0;
         self.age += 1;
         *voice = Voice {
+            starved: false,
             stage: Stage::Attack,
             track: track as u8,
             slot: n as u8,
@@ -2453,8 +2486,9 @@ impl Engine {
                     self.made.rings.end(number);
                 }
             } else {
-                self.gaps +=
-                    u32::from(voice.render(source, (number, source.project.tempo), &moved, into));
+                let hole = voice.render(source, (number, source.project.tempo), &moved, into);
+                voice.starved |= hole;
+                self.gaps += u32::from(hole);
             }
             if keyed {
                 self.keys.hear(track, pad, done, &alone[..now]);
@@ -2813,6 +2847,19 @@ fn kill(voice: &mut Voice) {
         voice.ticks = 0;
         voice.held = false;
     }
+}
+
+/// A voice of the lowest priority goes: those already let go first, then the oldest. False
+/// if none of these sounds.
+fn fade_first<'a>(voices: impl Iterator<Item = &'a mut Voice>) -> bool {
+    let first = voices
+        .filter(|voice| voice.sounds())
+        .min_by_key(|voice| (voice.rank, voice.stage != Stage::Release, voice.age));
+    let found = first.is_some();
+    if let Some(voice) = first {
+        kill(voice);
+    }
+    found
 }
 
 /// The latest that [`swing`] makes a note, at 75 %.

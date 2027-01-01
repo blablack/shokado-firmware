@@ -4,6 +4,7 @@
 use super::canvas::*;
 use super::draw::BOTTOM;
 use super::*;
+use crate::modulation::sine;
 
 /// Every tab there is, in the order of the icons in tools/icons.py, then those whose icon is
 /// drawn here: the font is in the flashed build, so a new icon in it means flashing.
@@ -38,8 +39,18 @@ const AFTER_TRACK: i32 = 212;
 /// At or below this many percent the bar shows the battery.
 const BATTERY_LOW: u8 = 15;
 
+/// How high the EQ icon's curve is that far along: a band raised, one lowered, and the
+/// highs raised, each easing into the next.
+fn eq_height(right: f32) -> f32 {
+    const TURNS: [(f32, f32); 4] = [(0.0, 4.0), (6.0, 13.0), (11.0, 6.0), (18.0, 14.0)];
+    let next = TURNS.iter().position(|turn| turn.0 > right).unwrap_or(3);
+    let [(from, low), (to, high)] = [TURNS[next.max(1) - 1], TURNS[next.max(1)]];
+    let along = ((right - from) / (to - from)).clamp(0.0, 1.0);
+    low + (high - low) * (0.5 - 0.5 * sine(along / 2.0 + 0.25))
+}
+
 /// Draw the icon of a tab, 20 by 20.
-fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
+fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, (ink, ground): (u16, u16)) {
     let at = TABS.iter().position(|tab| *tab == name).unwrap_or(0);
     if let Some(letter) = "abcdefghijkl".get(at..at + 1) {
         let mark = Rect::new(x, y, 20, 20);
@@ -56,26 +67,32 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
     }
     if name == "Automation" {
         // A line from point to point, as drawn in a lane.
-        for (n, up) in [3, 5, 8, 11, 13, 11, 8, 8, 8].into_iter().enumerate() {
-            canvas.fill(Rect::new(x + 1 + n as i32 * 2, y + 17 - up, 2, 3), ink);
+        let points = [(2.5, 15.0), (10.5, 5.5), (17.5, 10.5)]
+            .map(|(right, down)| (x as f32 + right, y as f32 + down));
+        for two in points.windows(2) {
+            canvas.stroke([two[0], two[1]], 2.0, ink, ground);
         }
-        for (right, down) in [(0, 13), (8, 3), (16, 8)] {
-            canvas.fill(Rect::new(x + right, y + down, 5, 5), ink);
+        for point in points {
+            canvas.disc(point, 2.8, ink, ground);
         }
         return;
     }
+    let line = Line {
+        left: x + 1,
+        wide: 18,
+        thick: 2,
+        color: ink,
+        above: ground,
+        below: ground,
+    };
     if name == "EQ" {
         // A curve through three bands.
-        for (n, up) in [4, 7, 11, 12, 9, 7, 9, 13, 15].into_iter().enumerate() {
-            canvas.fill(Rect::new(x + 1 + n as i32 * 2, y + 17 - up, 2, 3), ink);
-        }
+        canvas.curve(&line, &|right| y as f32 + 16.0 - eq_height(right));
         return;
     }
-    if name == "Waves" {
+    if name == "Waves" || name == "LFO" {
         // Once up and down.
-        for (n, up) in [8, 13, 15, 13, 8, 3, 1, 3, 8].into_iter().enumerate() {
-            canvas.fill(Rect::new(x + 1 + n as i32 * 2, y + 16 - up, 2, 4), ink);
-        }
+        canvas.curve(&line, &|right| y as f32 + 9.0 - 6.5 * sine(right / 18.0));
         return;
     }
     if name == "Notes" || name == "Glitch" {
@@ -94,20 +111,10 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
     if name == "Mod" {
         // The points of a matrix, three by three, one of them bigger.
         for n in 0..9 {
-            let size = if n == 4 { 6 } else { 3 };
-            let at = |place: i32| 3 + place * 6 - (size - 3) / 2;
-            canvas.fill(Rect::new(x + at(n % 3), y + at(n / 3), size, size), ink);
-        }
-        return;
-    }
-    if name == "LFO" {
-        // Once up and down, smoothly.
-        for (n, up) in [8, 12, 15, 16, 15, 12, 8, 4, 1, 0, 1, 4, 8]
-            .into_iter()
-            .enumerate()
-        {
-            let at = x + n as i32 * 3 / 2;
-            canvas.fill(Rect::new(at, y + 17 - up, 2, 3), ink);
+            let radius = if n == 4 { 3.5 } else { 1.8 };
+            let at = |place: i32| (4 + place * 6) as f32;
+            let point = (x as f32 + at(n % 3), y as f32 + at(n / 3));
+            canvas.disc(point, radius, ink, ground);
         }
         return;
     }
@@ -200,7 +207,8 @@ impl Ui {
             } else if !joined {
                 canvas.fill(Rect::new(x, BOTTOM + 10, 1, 20), EDGE);
             }
-            draw_icon(canvas, (x + 14, BOTTOM + 10), name, ink);
+            let ground = if on { WHITE } else { BAR_FILL };
+            draw_icon(canvas, (x + 14, BOTTOM + 10), name, (ink, ground));
             if name == "Play" && (play.arp || play.chords) {
                 let dot = Rect::new(x + part - 12, BOTTOM + 8, 7, 7);
                 canvas.round(dot, 3, GREEN);

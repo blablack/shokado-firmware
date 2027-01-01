@@ -10,8 +10,6 @@ const PLOT: Rect = Rect::new(4, 162, 1272, 274);
 /// The rows of a curve's highest and lowest point.
 const TOP: i32 = PLOT.y + 44;
 const BOTTOM: i32 = PLOT.y + PLOT.high - 36;
-/// The columns of a curve are this wide.
-const STEP_WIDE: i32 = 2;
 const LEFT: i32 = PLOT.x + 16;
 const SPAN: i32 = PLOT.wide - 32;
 /// How thick a curve is.
@@ -52,18 +50,20 @@ impl Envelope {
         }
     }
 
-    fn at(&self, x: i32) -> f32 {
+    fn at(&self, x: f32) -> f32 {
         // As the engine does it: the attack is a line, the others get slower and slower.
-        let falls = |x: i32, wide: i32| libm::expf(-5.0 * x as f32 / wide.max(1) as f32);
-        if x < self.attack {
-            x as f32 / self.attack as f32
-        } else if x < self.decay {
-            let left = falls(x - self.attack, self.decay - self.attack);
+        let falls = |x: f32, wide: i32| libm::expf(-5.0 * x / wide.max(1) as f32);
+        let [attack, decay, release, end] =
+            [self.attack, self.decay, self.release, self.end].map(|x| x as f32);
+        if x < attack {
+            x / attack
+        } else if x < decay {
+            let left = falls(x - attack, self.decay - self.attack);
             self.sustain + (1.0 - self.sustain) * left
-        } else if x < self.release {
+        } else if x < release {
             self.sustain
-        } else if x < self.end {
-            self.sustain * falls(x - self.release, self.end - self.release)
+        } else if x < end {
+            self.sustain * falls(x - release, self.end - self.release)
         } else {
             0.0
         }
@@ -120,7 +120,7 @@ impl Ui {
             }
         }
         canvas.fill(Rect::new(LEFT, BOTTOM, SPAN, 2), LINE);
-        let row = |x: i32| BOTTOM - (envelope.at(x) * (BOTTOM - TOP) as f32) as i32;
+        let row = |x: f32| BOTTOM as f32 - envelope.at(x) * (BOTTOM - TOP) as f32;
         draw_curve(canvas, row, color);
     }
 
@@ -144,9 +144,9 @@ impl Ui {
         canvas.round(PLOT, 8, PANEL);
         let level = |db: f32| {
             let up = (db.clamp(DB_LOW, DB_HIGH) - DB_LOW) / (DB_HIGH - DB_LOW);
-            BOTTOM - (up * (BOTTOM - TOP) as f32) as i32
+            BOTTOM as f32 - up * (BOTTOM - TOP) as f32
         };
-        canvas.fill(Rect::new(LEFT, level(0.0), SPAN, 2), LINE);
+        canvas.fill(Rect::new(LEFT, level(0.0) as i32, SPAN, 2), LINE);
         for (hz, name) in [(100.0, "100 Hz"), (1000.0, "1 kHz"), (10_000.0, "10 kHz")] {
             let x = LEFT + (libm::log10f(hz / 20.0) / 3.0 * SPAN as f32) as i32;
             canvas.fill(Rect::new(x, TOP, 2, BOTTOM - TOP), LINE);
@@ -159,8 +159,8 @@ impl Ui {
             TRACK_COLORS[self.track]
         };
         let middle = f32::from(slot.cutoff.min(100)) / 100.0;
-        let row = |x: i32| {
-            let away = x as f32 / SPAN as f32 - middle;
+        let row = |x: f32| {
+            let away = x / SPAN as f32 - middle;
             level(passes(&slot, libm::expf(away * 6.907_755)))
         };
         draw_curve(canvas, row, color);
@@ -218,20 +218,21 @@ impl Ui {
 }
 
 /// A curve across the plot: `row` says where it is, from how far it is along.
-fn draw_curve(canvas: &mut Canvas, row: impl Fn(i32) -> i32, color: u16) {
+fn draw_curve(canvas: &mut Canvas, row: impl Fn(f32) -> f32, color: u16) {
     let under = shade(color, PANEL, 28);
-    let mut before = row(0);
-    for at in 0..SPAN / STEP_WIDE {
-        let x = at * STEP_WIDE;
-        let here = row(x);
-        let filled = Rect::new(LEFT + x, here, STEP_WIDE, BOTTOM - here);
-        canvas.fill(filled, under);
-        // Down to where the last column was, so that a steep part has no gaps.
-        let (high, low) = (here.min(before), here.max(before));
-        let line = Rect::new(LEFT + x, high, STEP_WIDE, low - high + THICK);
-        canvas.fill(line, color);
-        before = here;
+    for x in 0..SPAN {
+        let here = row(x as f32 + 0.5) as i32 + THICK / 2;
+        canvas.fill(Rect::new(LEFT + x, here, 1, BOTTOM - here), under);
     }
+    let line = Line {
+        left: LEFT,
+        wide: SPAN,
+        thick: THICK,
+        color,
+        above: PANEL,
+        below: under,
+    };
+    canvas.curve(&line, &row);
 }
 
 #[cfg(test)]
@@ -248,11 +249,11 @@ mod tests {
             ..Slot::EMPTY
         };
         let shape = Envelope::new(&slot);
-        assert_eq!(shape.at(0), 0.0);
-        assert!(shape.at(shape.attack) > 0.99);
-        assert!((shape.at(shape.decay) - 0.4).abs() < 0.01);
-        assert!((shape.at(shape.release - 1) - 0.4).abs() < 0.01);
-        assert!(shape.at(shape.end - 1) < 0.01);
+        assert_eq!(shape.at(0.0), 0.0);
+        assert!(shape.at(shape.attack as f32) > 0.99);
+        assert!((shape.at(shape.decay as f32) - 0.4).abs() < 0.01);
+        assert!((shape.at((shape.release - 1) as f32) - 0.4).abs() < 0.01);
+        assert!(shape.at((shape.end - 1) as f32) < 0.01);
         let longest = Slot {
             attack: 10_000,
             decay: 10_000,

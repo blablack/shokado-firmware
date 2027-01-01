@@ -116,6 +116,9 @@ with stock 1.7.7's code for it:
 - It can't reach the M7's DTCM. It can drive the blitter (DMA2D) by itself, writing into the
   external memory while the M7 reads from it. A 1280x480 page of boxes and letters, turned for
   the panel, then takes about 21 ms, against 69 ms or more with the M4 writing each pixel.
+- Stock's picture is one byte a pixel: 4 bits of brightness and 4 that pick one of 16 colours
+  (**Read**, from its screenshot code). So it has 16 steps for smooth edges. Which of its
+  drawings use them isn't known.
 
 How the stock main app draws, from reading its code, not tested: the M4 draws the interface,
 mostly with the blitter, and changes pictures at a line interrupt of the display controller. It

@@ -125,11 +125,70 @@ const STARTS: [usize; faces::COUNT + 1] = {
 };
 /// Where the pixels of a font start.
 const PIXELS: usize = 1 + CHARACTERS * ENTRY;
-pub const LETTERS: usize = STARTS[faces::COUNT];
+pub const LETTERS: usize = STARTS[faces::COUNT] + Mask::START[Mask::ALL.len()];
+
+/// A smooth circle that is drawn often. Made once and blended like a letter: measuring
+/// and filling its edge every time is several times too slow on the bento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mask {
+    /// The body of a knob.
+    Knob,
+    /// A mark of the scale round it.
+    Dot,
+    /// The sound in the middle of the reverb's rings.
+    Hub,
+}
+
+impl Mask {
+    const ALL: [Self; 3] = [Self::Knob, Self::Dot, Self::Hub];
+    /// Where each starts after the letters, and how many pixels all of them take.
+    const START: [usize; 4] = {
+        let mut starts = [0; 4];
+        let mut n = 0;
+        while n < Self::ALL.len() {
+            let side = Self::ALL[n].side() as usize;
+            starts[n + 1] = starts[n] + side * side;
+            n += 1;
+        }
+        starts
+    };
+
+    /// How wide and high it is. Its middle is between pixels.
+    const fn side(self) -> i32 {
+        match self {
+            Self::Knob => 70,
+            Self::Dot => 6,
+            Self::Hub => 20,
+        }
+    }
+
+    fn radius(self) -> f32 {
+        match self {
+            Self::Knob => 34.0,
+            Self::Dot => 2.5,
+            Self::Hub => 9.0,
+        }
+    }
+
+    /// How much of a pixel it covers, of 15. The same seen from any side.
+    fn part(self, column: i32, row: i32) -> u8 {
+        let middle = (self.side() / 2) as f32;
+        let (across, down) = (column as f32 + 0.5 - middle, row as f32 + 0.5 - middle);
+        let off = libm::sqrtf(across * across + down * down);
+        ((self.radius() + 0.5 - off).clamp(0.0, 1.0) * 15.0 + 0.5) as u8
+    }
+}
 
 /// Write all letters for a [`Painter`]: turned like the bento's panel, so a letter's right
 /// column comes first, from the top down, with 0 to 255 for each pixel.
 pub fn turn_letters(to: &mut [u8]) {
+    for (mask, start) in Mask::ALL.into_iter().zip(Mask::START) {
+        let side = mask.side();
+        let pixels = &mut to[STARTS[faces::COUNT] + start..];
+        for (n, pixel) in (0..side * side).zip(pixels) {
+            *pixel = mask.part(n / side, n % side) * 17;
+        }
+    }
     for (face, start) in STARTS[..faces::COUNT].iter().enumerate() {
         let Some(font) = faces::font(face) else {
             return;
@@ -155,6 +214,71 @@ pub struct Letter {
     pub first: usize,
     /// How many pixels to leave out after each line.
     pub skip: usize,
+}
+
+/// A smooth line for [`Canvas::curve`].
+#[derive(Debug, Clone, Copy)]
+pub struct Line {
+    pub left: i32,
+    pub wide: i32,
+    pub thick: i32,
+    pub color: u16,
+    /// What lies above and below it.
+    pub above: u16,
+    pub below: u16,
+}
+
+/// The columns on each side of one whose line can reach it, and all of them.
+const NEAR_EACH: i32 = 2;
+const NEAR: usize = 2 * NEAR_EACH as usize + 1;
+/// A line whose slope changes by less than this from one column to the next goes straight
+/// enough.
+const BENT: f32 = 0.5;
+
+/// The line around one column, for the pixels at its edges.
+struct Around<'a> {
+    line: &'a Line,
+    near: &'a [f32; NEAR],
+    /// For each piece of it, 1 over the square of how long it is.
+    short: [f32; NEAR - 1],
+    /// How far from the middle of the line a pixel's middle gets nothing any more.
+    reach: f32,
+}
+
+impl<'a> Around<'a> {
+    fn new(line: &'a Line, near: &'a [f32; NEAR]) -> Self {
+        let short = core::array::from_fn(|n| {
+            let down = near[n + 1] - near[n];
+            1.0 / (1.0 + down * down)
+        });
+        Self {
+            line,
+            near,
+            short,
+            reach: line.thick as f32 / 2.0 + 0.5,
+        }
+    }
+
+    /// What this row gets, if anything: by how far it is from the line.
+    fn pixel(&self, row: i32) -> Option<u16> {
+        let y = row as f32 + 0.5;
+        let mut least = self.reach * self.reach;
+        for (n, two) in self.near.windows(2).enumerate() {
+            let (left, from, down) = ((n as i32 - NEAR_EACH) as f32, two[0], two[1] - two[0]);
+            let along = ((y - from) * down - left) * self.short[n];
+            let along = along.clamp(0.0, 1.0);
+            let (across, above) = (left + along, from + down * along - y);
+            least = least.min(across * across + above * above);
+        }
+        if least >= self.reach * self.reach {
+            return None;
+        }
+        let part = ((self.reach - libm::sqrtf(least)) * 15.0 + 0.5).min(15.0) as u8;
+        let line = self.line;
+        let below = y > self.near[NEAR_EACH as usize];
+        let ground = if below { line.below } else { line.above };
+        (part > 0).then(|| mix(ground, line.color, part))
+    }
 }
 
 /// Draws boxes and letters by itself, as the bento's blitter does. All it is given is on
@@ -397,6 +521,155 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// A smooth line from `line.left` to the right (#195). `top` gives the row of its upper
+    /// edge, between rows too, for a place in pixels from the left. A painter can't read
+    /// pixels back, so those at the edges are mixed with what the line is said to lie on.
+    ///
+    /// It is drawn again and again while a picture moves: the line is asked for once in a
+    /// column, and only the pixels at its edges are measured.
+    pub fn curve(&mut self, line: &Line, top: &dyn Fn(f32) -> f32) {
+        let half = line.thick as f32 / 2.0;
+        // The middle of the line at the middle of a column.
+        let at = |column: i32| top(column.clamp(0, line.wide - 1) as f32 + 0.5) + half;
+        // Of the column that is drawn, and of two on each side of it.
+        let mut near: [f32; NEAR] = core::array::from_fn(|n| at(n as i32 - NEAR_EACH));
+        for column in 0..line.wide {
+            if column > 0 {
+                near.copy_within(1.., 0);
+                near[NEAR - 1] = at(column + NEAR_EACH);
+            }
+            self.column_of_curve(line, column, &near);
+        }
+    }
+
+    fn column_of_curve(&mut self, line: &Line, column: i32, near: &[f32; NEAR]) {
+        let [before, middle, after] = [near[1], near[2], near[3]];
+        // Where it hardly bends, which is nearly everywhere, its slope says enough.
+        if libm::fabsf(before - 2.0 * middle + after) < BENT {
+            self.column_of_slope(line, column, middle, 0.5 * (after - before));
+            return;
+        }
+        let around = Around::new(line, near);
+        // What is sure to be full: around where the line goes through this column.
+        let (into, out) = (0.5 * (before + middle), 0.5 * (middle + after));
+        let core = line.thick as f32 / 2.0 - 0.5;
+        let full_from = libm::ceilf(middle.min(into).min(out) - core - 0.5) as i32;
+        let full_to = libm::floorf(middle.max(into).max(out) + core - 0.5) as i32 + 1;
+        let (mut high, mut low) = (middle, middle);
+        for &y in &near[1..NEAR - 1] {
+            (high, low) = (high.min(y), low.max(y));
+        }
+        let first = libm::floorf(high - around.reach) as i32;
+        let end = libm::ceilf(low + around.reach) as i32;
+        self.runs_of_colors(line.left + column, (first, end), |row| {
+            if row >= full_from && row < full_to {
+                (Some(line.color), full_to)
+            } else {
+                (around.pixel(row), row + 1)
+            }
+        });
+    }
+
+    /// A column of a line that goes straight on here, with this slope.
+    fn column_of_slope(&mut self, line: &Line, column: i32, middle: f32, slope: f32) {
+        let reach = line.thick as f32 / 2.0 + 0.5;
+        let long = libm::sqrtf(1.0 + slope * slope);
+        // A pixel's distance from the line is this much of its distance from it downwards.
+        let across = 1.0 / long;
+        let first = libm::floorf(middle - reach * long) as i32;
+        let end = libm::ceilf(middle + reach * long) as i32;
+        // The rows that are sure to be full, drawn without looking at each.
+        let core = (reach - 1.0) * long;
+        let full_from = libm::ceilf(middle - core - 0.5) as i32;
+        let full_to = libm::floorf(middle + core - 0.5) as i32 + 1;
+        self.runs_of_colors(line.left + column, (first, end), |row| {
+            if row >= full_from && row < full_to {
+                return (Some(line.color), full_to);
+            }
+            let y = row as f32 + 0.5;
+            let part = (reach - libm::fabsf(y - middle) * across).min(1.0);
+            let ground = if y > middle { line.below } else { line.above };
+            let part = (part * 15.0 + 0.5) as i32;
+            let color = (part > 0).then(|| mix(ground, line.color, part as u8));
+            (color, row + 1)
+        });
+    }
+
+    /// Fill a column from row `first` to `end`: `look` says what a row gets, and from which
+    /// row on that may differ. Rows of the same colour are drawn at once.
+    fn runs_of_colors(
+        &mut self,
+        x: i32,
+        (first, end): (i32, i32),
+        look: impl Fn(i32) -> (Option<u16>, i32),
+    ) {
+        let (mut from, mut color, mut row) = (first, None, first);
+        while row <= end {
+            let (next, after) = if row < end {
+                look(row)
+            } else {
+                (None, row + 1)
+            };
+            if next != color {
+                if let Some(color) = color {
+                    self.fill(Rect::new(x, from, 1, row - from), color);
+                }
+                (from, color) = (row, next);
+            }
+            row = after;
+        }
+    }
+
+    /// A smooth straight line with round ends, on `ground`.
+    pub fn stroke(&mut self, ends: [(f32, f32); 2], thick: f32, color: u16, ground: u16) {
+        let [(x, y), (to_x, to_y)] = ends;
+        let (along_x, along_y) = (to_x - x, to_y - y);
+        let short = 1.0 / (along_x * along_x + along_y * along_y).max(0.001);
+        // How far from the middle of the line a pixel's middle gets nothing any more.
+        let reach = thick / 2.0 + 0.5;
+        let left = libm::floorf(x.min(to_x) - reach) as i32;
+        let right = libm::ceilf(x.max(to_x) + reach) as i32;
+        let first = libm::floorf(y.min(to_y) - reach) as i32;
+        let end = libm::ceilf(y.max(to_y) + reach) as i32;
+        for column in left..right {
+            let across = column as f32 + 0.5 - x;
+            self.runs_of_colors(column, (first, end), |row| {
+                let down = row as f32 + 0.5 - y;
+                let near = ((across * along_x + down * along_y) * short).clamp(0.0, 1.0);
+                let (off_x, off_y) = (across - near * along_x, down - near * along_y);
+                let off = libm::sqrtf(off_x * off_x + off_y * off_y);
+                (smooth(reach - off, color, ground), row + 1)
+            });
+        }
+    }
+
+    /// A smooth circle, on `ground`. Only its edge is measured.
+    pub fn disc(&mut self, (x, y): (f32, f32), radius: f32, color: u16, ground: u16) {
+        let (reach, core) = (radius + 0.5, (radius - 0.5).max(0.0));
+        let left = libm::floorf(x - reach) as i32;
+        let right = libm::ceilf(x + reach) as i32;
+        for column in left..right {
+            let across = column as f32 + 0.5 - x;
+            let far = reach * reach - across * across;
+            if far <= 0.0 {
+                continue;
+            }
+            let half = libm::sqrtf(far);
+            let full = libm::sqrtf((core * core - across * across).max(0.0));
+            let full_from = libm::ceilf(y - full - 0.5) as i32;
+            let full_to = libm::floorf(y + full - 0.5) as i32 + 1;
+            let rows = (libm::floorf(y - half) as i32, libm::ceilf(y + half) as i32);
+            self.runs_of_colors(column, rows, |row| {
+                if row >= full_from && row < full_to {
+                    return (Some(color), full_to);
+                }
+                let down = row as f32 + 0.5 - y;
+                let off = libm::sqrtf(across * across + down * down);
+                (smooth(reach - off, color, ground), row + 1)
+            });
+        }
+    }
+
     /// Darken what is there, to about a quarter.
     pub fn dim(&mut self, rect: Rect) {
         let Some(rect) = self.visible(rect) else {
@@ -438,6 +711,40 @@ impl<'a> Canvas<'a> {
             let glyph = glyph(font, character);
             self.stamp(&glyph, face, (x + glyph.left, y + glyph.top), color);
             x += glyph.advance;
+        }
+    }
+
+    /// A circle of this kind with its middle there.
+    pub fn mask(&mut self, mask: Mask, (x, y): (i32, i32), color: u16) {
+        let side = mask.side();
+        let (left, top) = (x - side / 2, y - side / 2);
+        let Some(rect) = self.visible(Rect::new(left, top, side, side)) else {
+            return;
+        };
+        let (column, row) = (rect.x - left, rect.y - top);
+        let start = self.row(rect.y) + rect.x as usize;
+        let pixels = match &mut self.target {
+            Target::Pixels(pixels) => pixels,
+            Target::Painter(painter) => {
+                let after = side - column - rect.wide;
+                let first = STARTS[faces::COUNT] + Mask::START[mask as usize];
+                let letter = Letter {
+                    rect,
+                    first: first + (after * side + row) as usize,
+                    skip: (side - rect.high) as usize,
+                };
+                painter.letter(letter, color);
+                return;
+            }
+        };
+        let lines = pixels[start..].chunks_mut(self.width as usize);
+        for (row, line) in (row..row + rect.high).zip(lines) {
+            for (pixel, column) in line[..rect.wide as usize].iter_mut().zip(column..) {
+                let part = mask.part(column, row);
+                if part > 0 {
+                    *pixel = mix(*pixel, color, part);
+                }
+            }
         }
     }
 
@@ -525,6 +832,12 @@ pub fn turn<const PAIRS: usize>(
     }
 }
 
+/// A pixel of which this much is covered, if any of it is.
+fn smooth(part: f32, color: u16, ground: u16) -> Option<u16> {
+    let part = (part.clamp(0.0, 1.0) * 15.0 + 0.5) as u8;
+    (part > 0).then(|| mix(ground, color, part))
+}
+
 /// A number that changes when the pixels do, to see whether a strip of the screen is as it
 /// was. Sixteen at a time, which is faster.
 pub fn sum(pixels: &[u16]) -> u32 {
@@ -551,6 +864,48 @@ fn corner(radius: i32, from_end: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn circles_and_lines_are_smooth_at_their_edges() {
+        let mut pixels = vec![BACKGROUND; 20 * 20];
+        let mut canvas = Canvas::new(&mut pixels, 20, 20);
+        canvas.disc((10.0, 10.0), 5.0, WHITE, BACKGROUND);
+        let at = |x: usize, y: usize| pixels[y * 20 + x];
+        assert_eq!((at(10, 10), at(3, 10)), (WHITE, BACKGROUND));
+        assert!(![BACKGROUND, WHITE].contains(&at(6, 6)), "part of a pixel");
+        // The same at all four sides.
+        assert_eq!((at(6, 6), at(6, 6)), (at(13, 6), at(13, 13)));
+        let mut pixels = vec![BACKGROUND; 20 * 20];
+        let mut canvas = Canvas::new(&mut pixels, 20, 20);
+        canvas.stroke([(2.0, 10.0), (18.0, 10.0)], 3.0, WHITE, BACKGROUND);
+        let column: Vec<_> = (7..13).map(|y| pixels[y * 20 + 8]).collect();
+        assert_eq!(column[2..4], [WHITE; 2]);
+        assert_eq!((column[0], column[5]), (BACKGROUND, BACKGROUND));
+        assert_eq!(column[1], column[4]);
+        assert!(![BACKGROUND, WHITE].contains(&column[1]), "half a pixel");
+    }
+
+    #[test]
+    fn a_curve_is_smooth_at_its_edges_and_whole_where_it_jumps() {
+        let line = Line {
+            left: 0,
+            wide: 20,
+            thick: 3,
+            color: WHITE,
+            above: BACKGROUND,
+            below: BACKGROUND,
+        };
+        let mut pixels = vec![BACKGROUND; 20 * 40];
+        // Flat from row 5.5, then straight down.
+        Canvas::new(&mut pixels, 20, 40).curve(&line, &|x| if x < 10.0 { 5.5 } else { 30.0 });
+        let column = |x: usize| (0..40).map(|y| pixels[y * 20 + x]).collect::<Vec<_>>();
+        let flat = column(3);
+        assert_eq!(flat[6..8], [WHITE; 2]);
+        assert!(![BACKGROUND, WHITE].contains(&flat[5]), "half a pixel");
+        assert!(![BACKGROUND, WHITE].contains(&flat[8]), "half a pixel");
+        assert_eq!((flat[4], flat[9]), (BACKGROUND, BACKGROUND));
+        assert!((8..31).all(|y| column(9)[y] == WHITE || column(10)[y] == WHITE));
+    }
 
     #[test]
     fn a_fill_of_any_length_from_anywhere_paints_just_that() {

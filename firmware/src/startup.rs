@@ -9,6 +9,51 @@ use shokado_proto::system::{START_LAST, START_TEMPLATE};
 /// The file of the template. It doesn't end like a project, so it isn't in their list.
 const TEMPLATE: &str = "template.json";
 
+/// Put a full battery into the settings on the card while the groovebox isn't open, as when
+/// off (#194): unplugging or a restart would lose it. Takes what the card knows of the
+/// capacity into `gauge`. A card without settings is left alone.
+#[inline(never)]
+pub fn keep_full(
+    time: &mut Millis,
+    say: &mut impl Write,
+    gauge: &mut Gauge,
+) -> Result<(), &'static str> {
+    let (card, volume) = files::open_card(time)?;
+    let mut disk = CardDisk::new(&card, time);
+    let Some(mut folder) = volume.folder_at(&mut disk, FOLDER)? else {
+        return Ok(());
+    };
+    let mut name = Name::new();
+    let entry = loop {
+        match volume.next(&mut disk, &mut folder, &mut name)? {
+            None => return Ok(()),
+            Some(entry) if !entry.folder && name.as_str().eq_ignore_ascii_case(system::FILE) => {
+                break entry
+            }
+            Some(_) => {}
+        }
+    };
+    let text = files::read_file(time, &card, &volume, &entry)?;
+    let text = core::str::from_utf8(text).map_err(|_| "system.json looks damaged")?;
+    let mut settings = system::read(text)?;
+    gauge.restore(settings.battery);
+    let saved = gauge.saved();
+    if !saved.differs(&settings.battery) {
+        return Ok(());
+    }
+    settings.battery = saved;
+    // Safe: only saving uses this part of the memory, one file at a time.
+    let bytes = unsafe { core::slice::from_raw_parts_mut(TEXT as *mut u8, project_file::TEXT_MAX) };
+    let mut text = Text { bytes, len: 0 };
+    system::write(&settings, &mut text).map_err(|_| "no room")?;
+    let len = text.len;
+    watchdog::feed();
+    let mut disk = CardDisk::new(&card, time);
+    volume.save(&mut disk, FOLDER, system::FILE, &text.bytes[..len])?;
+    let _ = write!(say, "# groove ok: saved {FOLDER}/{}\r\n", system::FILE);
+    Ok(())
+}
+
 impl Session {
     pub fn start_up_next(&mut self) {
         self.screens.start_up();
@@ -121,7 +166,8 @@ impl Session {
         watchdog::feed();
         let (card, volume) = files::open_card(time)?;
         let mut disk = CardDisk::new(&card, time);
-        volume.delete_project(&mut disk, file)
+        volume.delete_project(&mut disk, file)?;
+        self.list_projects(time)
     }
 
     /// Delete a project of the list (#110). The open one stays, as one that was never

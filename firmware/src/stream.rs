@@ -235,6 +235,11 @@ impl Stream {
         reading
     }
 
+    /// A piece that was read is on its way into its ring.
+    pub fn copying(&self) -> bool {
+        self.copying.is_some()
+    }
+
     /// A read is under way: `feed` has more to do.
     pub fn busy(&self) -> bool {
         self.reading.is_some() || self.copying.is_some()

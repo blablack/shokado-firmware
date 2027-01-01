@@ -117,6 +117,8 @@ pub struct App {
     battery: Option<Battery>,
     /// How full it is, counted (#39).
     gauge: Gauge,
+    /// A full battery seen while off has gone to the card (#194).
+    full_kept: bool,
     last_battery: u32,
     /// Halfway through asking the charger while the groovebox runs.
     battery_look: Option<charger::Look>,
@@ -214,6 +216,7 @@ impl App {
             last_battery: 0,
             battery_look: None,
             gauge: Gauge::default(),
+            full_kept: false,
             charging_on: false,
             charger_ready: false,
             showing_status: false,
@@ -742,6 +745,9 @@ impl App {
                     let _ = write!(output, "# groove pad settings: {why}\r\n");
                 }
             }
+            // Before there is sound, so that Proj doesn't have to (#191). If this doesn't
+            // work, Proj asks again and says why.
+            let _ = groove.list_projects(time);
             self.sound = crate::start_sound(output, time);
             self.told_late = (0, now);
             self.told_load = now;
@@ -777,12 +783,15 @@ impl App {
         }
         // Also while off, because it is what switches charging on.
         self.run_battery(time, now);
+        self.run_full_battery(time, output);
         self.run_touch(time, output, now);
         self.run_controls(time, output, now);
         self.run_midi(now);
         self.run_controller(time, output, now);
         self.run_sound(output, now);
         self.run_stream(time, output, now);
+        // The copying stops when a fill is due, which then mustn't wait for the screens.
+        self.run_sound(output, now);
         self.run_screens(time, output, now);
         if let Some(listing) = &mut self.listing {
             if output.has_room() && !listing.next(output, time) {
@@ -864,6 +873,22 @@ impl App {
         }
         if now.wrapping_sub(self.last_used) > IDLE_MS {
             self.turn_off(time, output, now);
+        }
+    }
+
+    /// A battery that got full while off goes to the card at once: unplugging cuts the power,
+    /// and starting again forgets what only the memory holds (#194).
+    fn run_full_battery(&mut self, time: &mut Millis, output: &mut Output) {
+        if self.full_kept || self.off.is_none() || !screen::started() {
+            return;
+        }
+        if self.gauge.saved().drawn != 0 {
+            return;
+        }
+        // Once: a card that can't be written isn't tried again and again.
+        self.full_kept = true;
+        if let Err(why) = groove::keep_full(time, output, &mut self.gauge) {
+            let _ = write!(output, "# groove failed to save the battery: {why}\r\n");
         }
     }
 
@@ -1180,9 +1205,18 @@ impl App {
         if self.listing.is_some() {
             return;
         }
-        if let Err(why) = groove.feed(time) {
-            if !output.dumping() {
-                let _ = write!(output, "# groove card: {why}\r\n");
+        loop {
+            if let Err(why) = groove.feed(time) {
+                if !output.dumping() {
+                    let _ = write!(output, "# groove card: {why}\r\n");
+                }
+                break;
+            }
+            // What was read is copied a slice at a time, and while mixing is slow there are
+            // too few turns for one slice in each (#116). So go on until a fill is due.
+            let due = self.sound.as_ref().is_none_or(Sound::due);
+            if due || !groove.copying() {
+                break;
             }
         }
         if let Some(after) = groove.take_gave_up() {

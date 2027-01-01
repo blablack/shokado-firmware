@@ -65,6 +65,8 @@ const PLAUSIBLE: core::ops::RangeInclusive<i32> = 1_000..=15_000;
 /// little was drawing from the battery just before.
 const BELOW_MV: u16 = 100;
 const ABOVE_MV: u16 = 200;
+/// A battery saved as full reads this far under at most, with the bento running from it (#194).
+const FULL_BELOW_MV: u16 = 150;
 const SECONDS: i32 = 3600;
 
 #[derive(Default)]
@@ -169,8 +171,13 @@ impl Gauge {
         if self.capacity == 0 && PLAUSIBLE.contains(&i32::from(saved.capacity)) {
             self.capacity = saved.capacity;
         }
+        let below = if saved.drawn == 0 {
+            FULL_BELOW_MV
+        } else {
+            BELOW_MV
+        };
         let near = |first: u16| {
-            (saved.millivolts.saturating_sub(BELOW_MV)..=saved.millivolts.saturating_add(ABOVE_MV))
+            (saved.millivolts.saturating_sub(below)..=saved.millivolts.saturating_add(ABOVE_MV))
                 .contains(&first)
         };
         if self.drawn.is_none() && saved.drawn != NO_COUNT && self.first_mv.is_some_and(near) {

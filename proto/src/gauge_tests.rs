@@ -170,6 +170,17 @@ fn taken_up_from_the_card_if_the_voltage_fits() {
 }
 
 #[test]
+fn charged_while_off_and_started_on_battery() {
+    let mut off = Run::new();
+    off.charged_full();
+    let mut on = Run::new();
+    // A full battery sags with the bento running from it.
+    on.on_battery(3950, 700);
+    on.gauge.restore(off.gauge.saved());
+    assert_eq!(on.gauge.saved().drawn, 0);
+}
+
+#[test]
 fn small_changes_are_not_worth_writing() {
     let saved = |drawn| Saved {
         capacity: 4000,

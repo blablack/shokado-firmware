@@ -514,7 +514,8 @@ impl Ui {
                     ("\u{203a}", Face::B31)
                 }
                 Some(look) => {
-                    look.draw_icon(canvas, (350, rect.y + 18), dim);
+                    let ground = if on { WHITE } else { PANEL };
+                    look.draw_icon(canvas, (350, rect.y + 18), (dim, ground));
                     (look.name(), Face::S22)
                 }
             };

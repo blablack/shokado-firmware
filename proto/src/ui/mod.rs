@@ -1131,7 +1131,8 @@ impl Ui {
         request
     }
 
-    /// Each time the list of projects comes up, it is read again: the card may be another.
+    /// Each time the list of projects comes up, it is asked for. The groovebox only reads the
+    /// card again if it may have changed (#191).
     fn projects_came_up(&mut self) -> bool {
         let shown = self.page == Page::Proj && self.tab() == PROJECTS_TAB;
         let came_up = shown && !self.projects_shown;

@@ -139,7 +139,9 @@ bento has learned what its battery holds. It learns that from a run from full do
 empty (3.5 V while running, taken as 10 % left), by counting the current that goes out and in.
 From then on the percentage is counted from the last time it was full: when the charger is
 done, or at a start on battery with 4.04 V or more. The count and what was learned are kept in
-`system.json`, saved with the volumes, and at once when something is learned. A start with a
+`system.json`, saved with the volumes, and at once when something is learned. A full battery is
+also saved as soon as it is seen, while off too, and once nothing sounds (#194). A battery saved
+as full still counts as full if it reads up to 0.15 V less at the next start. A start with a
 voltage that doesn't fit what was saved (charged or used without us) goes back to the voltage
 until it is full again. Proj, Bento shows the current and what was learned next to "Battery".
 The levels for full and empty, and the rules above, were Claude's choice.
@@ -575,6 +577,10 @@ Decided on 2026-12-27 (#63). Each track is High, Normal or Low, Normal unless se
 are too many voices, those of the lowest priority are faded out first: of those, the ones
 already let go, then the oldest. It is kept in the project, not in presets. A change counts for
 notes played after it.
+
+A voice also goes when the card can't keep up: when holes in long samples go on for a second, one
+of the voices that had them is faded out, in the same order, and one more every half second for
+as long as it goes on (#116, Claude's choice, 2027-01-01). It counts as dropped.
 
 It is set from the menu of Tracks, for the chosen track. On the bento since 2026-12-28. That
 it is set there was Claude's choice.

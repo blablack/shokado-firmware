@@ -117,6 +117,11 @@ impl Sound {
         Ok(sound)
     }
 
+    /// A half has been played and waits to be filled.
+    pub fn due(&self) -> bool {
+        read(DMA_FLAGS) & (FIRST_HALF_PLAYED | SECOND_HALF_PLAYED) != 0
+    }
+
     /// Call at least every 5 ms. `next` gets the place in the ring of each moment.
     /// If a half was filled, how long that took, in percent of
     /// the time it plays.

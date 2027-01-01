@@ -1,7 +1,8 @@
 //! The kinds of instrument that the screens know, and their tabs.
 
-use super::canvas::Canvas;
+use super::canvas::*;
 use super::*;
+use crate::modulation::sine;
 
 /// What kind of instrument a track is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,30 +97,22 @@ const GRAINS_ICON: Blocks = &[
     (16, 16, 4, 4),
     (19, 8, 3, 3),
 ];
-/// One turn of a wave.
-const WAVE_ICON: Blocks = &[
-    (0, 8, 3, 6),
-    (2, 3, 3, 6),
-    (4, 1, 4, 3),
-    (7, 3, 3, 6),
-    (9, 8, 4, 6),
-    (12, 13, 3, 6),
-    (14, 18, 4, 3),
-    (17, 13, 3, 6),
-    (19, 8, 3, 6),
-];
-
 impl Look {
-    /// Its icon, 22 by 22. Made of blocks and not a letter of a font: the fonts are in the
+    /// Its icon, 22 by 22. Drawn here and not a letter of a font: the fonts are in the
     /// flashed build, so a new one there means flashing.
-    pub(super) fn draw_icon(self, canvas: &mut Canvas, (x, y): (i32, i32), ink: u16) {
+    pub(super) fn draw_icon(
+        self,
+        canvas: &mut Canvas,
+        (x, y): (i32, i32),
+        (ink, ground): (u16, u16),
+    ) {
         let blocks = match self {
             Self::Kit => PADS_ICON,
             Self::Multisample => KEYS_ICON,
             Self::Sampler => SLICES_ICON,
             Self::Granular => GRAINS_ICON,
-            Self::Wavetable => WAVE_ICON,
-            Self::Rings => STRING_ICON,
+            Self::Wavetable => return draw_wave(canvas, (x, y), (ink, ground)),
+            Self::Rings => return draw_string(canvas, (x, y), (ink, ground)),
         };
         for &(right, down, wide, high) in blocks {
             canvas.fill(Rect::new(x + right, y + down, wide, high), ink);
@@ -127,15 +120,29 @@ impl Look {
     }
 }
 
+/// Once up and down, for a wavetable.
+fn draw_wave(canvas: &mut Canvas, (x, y): (i32, i32), (ink, ground): (u16, u16)) {
+    let line = Line {
+        left: x,
+        wide: 22,
+        thick: 3,
+        color: ink,
+        above: ground,
+        below: ground,
+    };
+    canvas.curve(&line, &|right| y as f32 + 9.5 - 8.0 * sine(right / 22.0));
+}
+
 /// A plucked string between its two ends.
-const STRING_ICON: Blocks = &[
-    (0, 3, 3, 16),
-    (19, 3, 3, 16),
-    (3, 11, 4, 3),
-    (7, 8, 4, 3),
-    (11, 6, 3, 3),
-    (14, 9, 5, 3),
-];
+fn draw_string(canvas: &mut Canvas, (x, y): (i32, i32), (ink, ground): (u16, u16)) {
+    canvas.fill(Rect::new(x, y + 3, 3, 16), ink);
+    canvas.fill(Rect::new(x + 19, y + 3, 3, 16), ink);
+    let points = [(3.0, 12.0), (12.0, 7.0), (19.0, 12.0)]
+        .map(|(right, down)| (x as f32 + right, y as f32 + down));
+    for two in points.windows(2) {
+        canvas.stroke([two[0], two[1]], 3.0, ink, ground);
+    }
+}
 
 /// Nothing is loaded on this track. It counts as a drum kit, but nobody chose one. An empty
 /// instrument of another kind was chosen (#175).

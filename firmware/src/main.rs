@@ -554,6 +554,9 @@ fn groove_request(
     output: &mut Output,
     time: &mut clock::Millis,
 ) {
+    if request == Request::Projects && groove.projects_listed() {
+        return;
+    }
     sound.catch_up(); // silence while the card is busy
     groove.pause_card(time);
     if let Err(why) = groove.serve(request, time, output) {

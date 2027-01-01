@@ -341,3 +341,46 @@ fn reading_ahead_gives_the_same_sound() {
         }
     }
 }
+
+#[test]
+fn a_voice_goes_when_the_card_stays_behind() {
+    let setup = setup(2, Sample::Int16, ONE_SHOT, (0, 0), 0);
+    let channels = usize::from(setup.info.channels);
+    let head: Vec<i16> = setup.whole[..HEAD as usize * channels].to_vec();
+    let mut bank = EMPTY_BANK;
+    bank[0] = setup.info;
+    // Nothing is ever read for it.
+    let source = Source {
+        project: &setup.project,
+        bank: &bank,
+        data: &head,
+        streamed: Streamed::NONE,
+    };
+    let mut engine = Box::new(Engine::new());
+    engine.note_on(&source, 0, FIRST_PAD, 127);
+    // The head first, which has no holes. A fill is 256 moments.
+    let fill = |engine: &mut Engine| {
+        for _ in 0..256 {
+            engine.next(&source);
+        }
+        engine.keep_up(0);
+    };
+    for _ in 0..HEAD / 256 {
+        fill(&mut engine);
+    }
+    assert_eq!((engine.gaps(), engine.dropped()), (0, 0));
+    for _ in 0..100 {
+        fill(&mut engine);
+    }
+    assert!(engine.gaps() > 0);
+    assert_eq!(engine.dropped(), 0, "not for a hiccup");
+    for _ in 0..200 {
+        fill(&mut engine);
+    }
+    assert_eq!(engine.dropped(), 1);
+    let holes = engine.gaps();
+    for _ in 0..10 {
+        fill(&mut engine);
+    }
+    assert_eq!(engine.gaps(), holes, "it is gone");
+}

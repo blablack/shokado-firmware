@@ -153,6 +153,7 @@ mod idea;
 mod recovery;
 #[path = "startup.rs"]
 mod startup;
+pub use startup::keep_full;
 #[path = "take.rs"]
 mod take;
 #[path = "undo.rs"]
@@ -182,6 +183,10 @@ pub struct Session {
     history: History,
     /// The settings file was read, or there is none: we may write it without being asked.
     settings_read: bool,
+    /// A full battery's save has been asked for (#194).
+    full_asked: bool,
+    /// The screens have the names of the projects as they are on the card.
+    projects_listed: bool,
     /// The engine's count of gaps when this began.
     gaps_before: u32,
     /// When the system monitor last got its numbers.
@@ -364,6 +369,8 @@ impl Session {
             stems: None,
             history,
             settings_read: false,
+            full_asked: false,
+            projects_listed: false,
             gaps_before,
             measured_at: 0,
             checked_at: 0,
@@ -394,8 +401,17 @@ impl Session {
         let saved = gauge.saved();
         let learned = saved.capacity != extras.gauge.capacity;
         extras.gauge = saved;
+        // A full battery too, as it may run flat before it is turned off (#194). Not while
+        // there is sound, which writing the card would stop for a moment.
+        let mut full = false;
+        if saved.drawn != 0 {
+            self.full_asked = false;
+        } else if !self.full_asked && saved.differs(&self.screens.extras.gauge_written) {
+            full = !self.sounding();
+            self.full_asked = full;
+        }
         // At once, as a battery that is nearly empty may not last until it is turned off.
-        if learned {
+        if learned || full {
             self.screens.keep_settings();
         }
     }
@@ -795,6 +811,8 @@ impl Session {
         self.screens.say("Saving...");
         self.draw_all();
         self.save(time, name, say)?;
+        // Now, while the sound is stopped anyway. It is read later if this doesn't work.
+        let _ = self.list_projects(time);
         self.screens.say("Saved");
         Ok(())
     }
@@ -1025,6 +1043,11 @@ impl Session {
         if let Err(why) = self.write_system(time, say) {
             let _ = write!(say, "# groove failed to save the settings: {why}\r\n");
         }
+    }
+
+    /// Something that was read for a long sample isn't all in place yet.
+    pub fn copying(&self) -> bool {
+        self.stream.copying()
     }
 
     /// Read ahead for the streamed samples. Call often.
@@ -1424,6 +1447,7 @@ impl Session {
         let (card, volume) = files::open_card(time)?;
         let start = time.now();
         let mut disk = CardDisk::new(&card, time);
+        self.projects_listed = false;
         volume.save(&mut disk, PROJECTS, name, &text.bytes[..len])?;
         let recovered = self.changes.recovered;
         self.saved(name.strip_suffix(ENDING).unwrap_or(name));
@@ -1558,11 +1582,18 @@ impl Session {
     }
 
     /// Give the screens the names of the projects on the card.
-    fn list_projects(&mut self, time: &mut Millis) -> Result<(), &'static str> {
+    pub fn list_projects(&mut self, time: &mut Millis) -> Result<(), &'static str> {
         let (names, count) = project_names(time)?;
         let names = names[..count].iter().map(SamplePath::as_str);
         self.screens.set_projects(names);
+        self.projects_listed = true;
         Ok(())
+    }
+
+    /// Nothing but the groovebox changes the card while it is open, so the list that it has
+    /// is still right. Reading it again would stop the sound for a moment (#191).
+    pub fn projects_listed(&self) -> bool {
+        self.projects_listed
     }
 
     /// The free room on the card, for the Bento tab.

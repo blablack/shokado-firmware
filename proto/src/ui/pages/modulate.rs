@@ -113,12 +113,15 @@ fn draw_line(canvas: &mut Canvas, rect: Rect, color: u16, value: impl Fn(u32) ->
     let (left, wide) = (rect.x + 8, rect.wide - 16);
     let middle = rect.y + rect.high / 2;
     let high = (rect.high / 2 - 8) as f32;
-    let row = |x: i32| middle - (value((x * 1000 / wide) as u32) * high) as i32;
-    let mut before = row(0);
-    for x in (0..wide).step_by(2) {
-        let now = row(x);
-        let top = now.min(before);
-        canvas.fill(Rect::new(left + x, top, 2, (now - before).abs() + 3), color);
-        before = now;
-    }
+    let line = Line {
+        left,
+        wide,
+        thick: 3,
+        color,
+        above: PANEL,
+        below: PANEL,
+    };
+    canvas.curve(&line, &|x| {
+        middle as f32 - value((x * 1000.0 / wide as f32) as u32) * high
+    });
 }

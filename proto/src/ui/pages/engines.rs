@@ -278,18 +278,20 @@ impl Ui {
         let color = TRACK_COLORS[self.track];
         let place = wavetable::place(&track.own, second, 0);
         // Twice as high as it is loud: most tables are far from full scale.
-        let row = |x: i32| {
-            let value = wavetable::look(table, place, x as f32 / 600.0);
-            178 - ((value * 240.0) as i32).clamp(-124, 124)
+        let row = |x: f32| {
+            let value = wavetable::look(table, place, (x - 0.5) / 600.0);
+            178.0 - (value * 240.0).clamp(-124.0, 124.0)
         };
         canvas.fill(Rect::new(left + 16, 178, 600, 2), LINE);
-        let mut before = row(0);
-        for x in (0..600).step_by(2) {
-            let here = row(x);
-            let (high, low) = (here.min(before), here.max(before));
-            canvas.fill(Rect::new(left + 16 + x, high, 2, low - high + 4), color);
-            before = here;
-        }
+        let line = Line {
+            left: left + 16,
+            wide: 600,
+            thick: 3,
+            color,
+            above: PANEL,
+            below: PANEL,
+        };
+        canvas.curve(&line, &row);
         // From where to where it moves through the table.
         let bed = Rect::new(left + 16, 314, 600, 8);
         canvas.round(bed, 3, LINE);

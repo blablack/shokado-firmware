@@ -18,8 +18,6 @@ pub(super) struct Picture {
     pub color: u16,
 }
 
-/// How wide each step of a curve is.
-const STEP: i32 = 4;
 /// How thick a curve is.
 const THICK: i32 = 3;
 
@@ -42,25 +40,22 @@ fn part(percent: u8) -> f32 {
     f32::from(percent.min(100)) / 100.0
 }
 
-/// A line from left to right. `height` says how high it is, 0 at the bottom of `rect` and 1
-/// at its top, for a place from 0 to 1 across.
+/// A line from left to right on a picture's ground. `height` says how high it is, 0 at the
+/// bottom of `rect` and 1 at its top, for a place from 0 to 1 across.
 #[inline(never)]
 fn curve(canvas: &mut Canvas, rect: Rect, color: u16, height: &dyn Fn(f32) -> f32) {
-    let row = |x: i32| {
-        let up = height(x as f32 / rect.wide as f32).clamp(0.0, 1.0);
-        rect.y + ((rect.high - THICK) as f32 * (1.0 - up)) as i32
+    let line = Line {
+        left: rect.x,
+        wide: rect.wide,
+        thick: THICK,
+        color,
+        above: BAR_FILL,
+        below: BAR_FILL,
     };
-    let mut before = row(0);
-    for x in (0..rect.wide).step_by(STEP as usize) {
-        let now = row(x + STEP / 2);
-        let (top, bottom) = (before.min(now), before.max(now));
-        let wide = STEP.min(rect.wide - x);
-        canvas.fill(
-            Rect::new(rect.x + x, top, wide, bottom - top + THICK),
-            color,
-        );
-        before = now;
-    }
+    canvas.curve(&line, &|x| {
+        let up = height(x / rect.wide as f32).clamp(0.0, 1.0);
+        rect.y as f32 + (rect.high - THICK) as f32 * (1.0 - up)
+    });
 }
 
 /// The dark ground that a picture lies on, and the room inside it.
