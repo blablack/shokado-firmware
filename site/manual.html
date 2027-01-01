@@ -37,7 +37,7 @@
 <li><a href="#computer">With a computer</a><ul><li><a href="#usbsound">Sound over USB</a></li><li><a href="#microsd">microSD mode</a></li></ul></li>
 <li><a href="#midi">MIDI</a></li>
 <li><a href="#power">On, off and saving</a></li>
-<li><a href="#missing">Not there yet</a></li>
+<li><a href="#missing">Ideas and bugs</a></li>
 </ul></nav></details>
 <main>
 <section id="layout">
@@ -119,10 +119,11 @@ the track. CHORD and ARP say that its pads play chords or an arpeggio. The meter
 <section id="inst">
 <h2>Inst: the sound of a track</h2>
 <p>The first tab depends on what the track is. The others are Envelope, Filter, Play (not for drum kits and the sampler),
-Presets, Mod and LFO.</p>
-<p>To start from nothing: ☰, <strong>New instrument</strong>, and choose drum kit, multisample, sampler, granular or
-wavetable. The track's old sounds go (Undo brings them back), its patterns stay. Fill it with <strong>Load
-sample</strong>, or a wavetable with <strong>Random</strong>.</p>
+Mod, LFO and Presets.</p>
+<p>To start from nothing: ☰, <strong>New instrument</strong>, and choose drum kit, multisample, sampler, granular,
+wavetable or resonator. The track's old sounds go (Undo brings them back), its patterns stay. Fill it with <strong>Load
+sample</strong>, or a wavetable with <strong>Random</strong> or its <strong>Load</strong> buttons. On a multisample,
+<strong>Load folder</strong> takes all the samples of a folder at once.</p>
 <h3 id="kit">Drum kit</h3>
 <p>16 sounds, one per pad, laid out like the pads. Hit a pad or tap a name to choose a sound. <strong>One shot</strong> plays it to the end;
 tap to change that to while held, or looped while held. <strong>Stretch</strong> and <strong>Repitch</strong> are
@@ -160,10 +161,11 @@ sample while a note sounds.</p>
 <p>To make one: choose a sound, then ☰, <strong>Granulate this sound</strong>.</p>
 <h3 id="wavetable">Wavetable</h3>
 <p>Two oscillators, A and B, each moving through a table of waves. Press <strong>Random</strong>, play the pads,
-press it again. <strong>Step back</strong> returns to the last 8 sounds. When you like one, keep it with
+press it again. <strong>Step back</strong> returns to the last 8 sounds. <strong>Load</strong> over a table
+chooses it from the card. When you like one, keep it with
 <a href="#presets">Save here</a>.</p>
 <figure>
-  <img loading="lazy" src="screens/wave.png" width="1280" height="480" alt="The wavetable synth: table A is VoxOooh, table B is MirrorSine">
+  <img loading="lazy" src="screens/wave.png" width="1280" height="480" alt="The wavetable synth: table A is FastFreqShift, table B is MirrorSine, each with a Load button">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Wave A</li><li>Wave B</li><li>Move</li><li>Speed</li><li>Mix A to B</li><li>Detune</li><li>Octave</li><li>Spread</li></ol>
 <p>To make one on any track: ☰, <strong>New instrument</strong>.</p>
@@ -175,6 +177,9 @@ and a second one that rings along) or <strong>String</strong> (stiff or buzzing)
 Brightness, Ring (how long it sounds) and Position (where it is struck), then pitch, gain and pan. Structure sets
 how far apart a plate's tones are, the second string's interval, or how stiff the string is.</p>
 <p>Four notes ring at once, over all resonator tracks.</p>
+<figure>
+  <img loading="lazy" src="screens/resonator.png" width="1280" height="480" alt="The Strike tab of a resonator: a plate or tube, and where it is struck">
+</figure>
 
 <h3 id="shape">Envelope and Filter</h3>
 <p>For a drum kit these belong to the chosen sound, for any other track to all of it. The filter is off, low pass,
@@ -267,9 +272,12 @@ back. The notes stay either way.</p>
 <figure>
   <img loading="lazy" src="screens/select.png" width="1280" height="480" alt="The piano roll with Select on, and Copy, Paste, Duplicate and Delete at its top right">
 </figure>
-<p><strong>Automation</strong> in ☰ shows a lane over the whole page, with the notes faint behind: draw with a finger.
-Tap the chosen lane's name to say what it changes. <strong>Velocity</strong> sets how hard each note is played.
-<strong>Notes</strong> in ☰ goes back.</p>
+<p>Press <kbd>Seq</kbd> again for <strong>Automation</strong>: a lane over the whole page, with the notes faint behind.
+Draw with a finger. Tap the chosen lane's name to say what it changes. <strong>Velocity</strong> sets how hard each
+note is played.</p>
+<figure>
+  <img loading="lazy" src="screens/automation.png" width="1280" height="480" alt="The Automation tab: a rising line drawn into lane A, which moves the reverb">
+</figure>
 <p>Recorded notes land on the nearest sixteenth, or stay as you played them: see <strong>Notes land</strong> on
 <a href="#setup">Setup</a>.</p>
 <h3 id="variation">Variation</h3>
@@ -281,7 +289,7 @@ Tap the chosen lane's name to say what it changes. <strong>Velocity</strong> set
   <li>☰, <strong>Play direction</strong>: forwards, backwards or both ways.</li>
 </ul>
 <h3 id="glitch">Glitch</h3>
-<p>Press <kbd>Seq</kbd> again. Here the knobs break up the chosen note: strike it up to 16 times, start later into
+<p>The third tab: press <kbd>Seq</kbd> once more. Here the knobs break up the chosen note: strike it up to 16 times, start later into
 the sound, play it backwards, or let its pitch fall.</p>
 <figure>
   <img loading="lazy" src="screens/glitch.png" width="1280" height="480" alt="The Glitch tab: a snare struck seven times within its length">
@@ -302,7 +310,7 @@ from then on, and makes a song of it when you end it.</p>
 <p>Each tile is a scene, laid out like the pads: hit a pad to start one. ☰, <strong>Save as new scene</strong> keeps
 what is playing now, with its mix.</p>
 <figure>
-  <img loading="lazy" src="screens/scene.png" width="1280" height="480" alt="The Scene page: six scenes, the third one comes next">
+  <img loading="lazy" src="screens/scene.png" width="1280" height="480" alt="The Scene page: six scenes, the third one playing">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Comes in</li><li>With</li><li>Over</li><li>Mutes</li><li>Levels</li><li>Effects</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
 <ul>
@@ -326,23 +334,24 @@ this page to play the song, which starts again at its end. On any other page Pla
 <p>Knob n belongs to track n. Tap the faders or the pans and the knobs change that. The upper pads mute,
 the lower ones solo.</p>
 <figure>
-  <img loading="lazy" src="screens/mixer.png" width="1280" height="480" alt="The Mixer page: eight faders with pan, reverb, delay, mute and solo">
+  <img loading="lazy" src="screens/mixer.png" width="1280" height="480" alt="The Mixer page: eight faders, each with pan, mute and solo">
 </figure>
 <p>The second tab, <strong>EQ</strong>, has knobs for High, Mid and Low of each track, split at 200 Hz and 4 kHz
 (SmoothEQ3 from Airwindows). Tap a row and the knobs change that one. On this tab and the first, you can also drag a
 knob or a fader up and down with a finger.</p>
 <p>The third tab, <strong>Sends</strong>, has how much of each track goes to the reverb and the delay, and the track's
-fault. Tap a row and the knobs change that one. The fourth, <strong>Master</strong>, has the reverb and the delay
-themselves, which all tracks share, and the master. The master's two effects are named above its meters: tap there to
-open them. The reverb is a <strong>Room</strong> or a <strong>Cloud</strong>: tap the button to switch. A Cloud rings much
-longer, can raise part of its tail an octave (<strong>Shimmer</strong>, knob 8), and <strong>Freeze</strong> holds what
-rings. <strong>Loud</strong> cuts peaks off softly instead of turning the whole mix down when it gets loud (the
-clipper is ClipOnly3 from Airwindows).</p>
-<p>The fourth tab, <strong>EQ</strong>, has High, Mid and Low for each track and for the master, split at 200 Hz and
-4 kHz (SmoothEQ3 from Airwindows). Tap a row and the knobs change that one. After a tap on the master, knobs 1 to 3
-are its Low, Mid and High.</p>
+fault. Tap a row and the knobs change that one.</p>
 <figure>
-  <img loading="lazy" src="screens/sends.png" width="1280" height="480" alt="The Master tab: reverb, delay and master">
+  <img loading="lazy" src="screens/send-levels.png" width="1280" height="480" alt="The Sends tab: reverb, delay and fault for each of the eight tracks">
+</figure>
+<p>The fourth tab, <strong>Master</strong>, has the reverb and the delay themselves, which all tracks share, and the
+master. The master's two effects are named above its meters: tap there to open them. The reverb is a
+<strong>Room</strong> or a <strong>Cloud</strong>: tap the button to switch. A Cloud rings much longer, can raise part
+of its tail an octave (<strong>Shimmer</strong>, knob 8), and <strong>Freeze</strong> holds what rings.
+<strong>Loud</strong> cuts peaks off softly instead of turning the whole mix down when it gets loud (the clipper is
+ClipOnly3 from Airwindows).</p>
+<figure>
+  <img loading="lazy" src="screens/sends.png" width="1280" height="480" alt="The Master tab: the reverb send, the delay send and the master">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Reverb level</li><li>Reverb size</li><li>Reverb tone</li><li>Delay level</li><li>Delay time</li><li>Feedback</li><li>Master</li><li>Shimmer (Cloud)</li></ol>
 <h3 id="outputs">Outputs</h3>
@@ -388,10 +397,16 @@ metronome's <strong>Click</strong> on or off, and what is in it. ☰ has Save, S
 Resample and Export stems. Tracks and scenes are renamed from ☰ on their own pages; an empty name gives the made up one
 back.</p>
 <figure>
-  <img loading="lazy" src="screens/project.png" width="1280" height="480" alt="The open project, from before the Proj page got its four tabs">
+  <img loading="lazy" src="screens/project.png" width="1280" height="480" alt="The Song tab of Proj: tempo, swing, root, scale, Random idea and Click, with the notes of the scale below">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Tempo</li><li>Swing</li><li>Root</li><li>Scale</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
-<p>Root and scale decide which notes the pads play. With the scale All they play every note.</p>
+<p>Root and scale decide which notes the pads play. The scales are Minor, Major, Dorian, Minor 5, Major 5, Phrygian,
+Lydian, Mixolydian, Locrian, Harm. minor, Mel. minor, Phryg. dom. and All, which plays every note.</p>
+<p><strong>Random idea</strong> makes up drums, bass, chords and a lead from your presets. Press it again to keep
+some of those parts while the others are drawn again, or to go back to the <strong>Last one</strong>.</p>
+<figure>
+  <img loading="lazy" src="screens/idea.png" width="1280" height="480" alt="The box about random ideas: keep Drums, Bass, Chords or Lead, then New idea or Cancel">
+</figure>
 <figure>
   <img loading="lazy" src="screens/keyboard.png" width="1280" height="480" alt="The keyboard on the screen, for naming a project">
 </figure>
@@ -409,15 +424,20 @@ saves, for about as long as the take is.</p>
 <h3 id="setup">Setup</h3>
 <p>The bento's settings, in two rows. The white frame shows the row that the knobs turn: tap the other one, or press
 <kbd>Up</kbd> or <kbd>Down</kbd>, to move it.</p>
+<figure>
+  <img loading="lazy" src="screens/setup.png" width="1280" height="480" alt="The Setup tab: screen, pads and controller above, recording and starting up below">
+</figure>
 <p>The top row:</p>
 <ol class="knobs" aria-label="What knobs 1 to 8 do in the top row"><li>Screen</li><li>Screensaver</li><li>Screen off</li><li>Pad lights</li><li>Velocity</li><li>MPE</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
 <p>The bottom row:</p>
-<ol class="knobs" aria-label="What knobs 1 to 8 do in the bottom row"><li>Click volume</li><li>Count-in</li><li>Click on</li><li>Notes land</li><li>Start with</li><li>New scale</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do in the bottom row"><li>Click volume</li><li>Count-in</li><li>Click on</li><li>Notes land</li><li>Start with</li><li>New key</li><li>New mode</li><li class="none"><span>nothing</span></li></ol>
 <ul>
   <li><strong>Click volume</strong> is how loud the metronome is (on and off is on Song), <strong>Count-in</strong> the
   bars it counts before a recording, and <strong>Click on</strong> the output that plays it.</li>
   <li><strong>Notes land</strong>: recorded notes on the grid, or as played.</li>
   <li><strong>Start with</strong>: an empty project, the last one, or your template.</li>
+  <li><strong>New key</strong> and <strong>New mode</strong> are the root and scale that an empty project starts with,
+  or <strong>Random</strong>.</li>
   <li><strong>Velocity</strong> is how a pad's hit becomes loudness: <strong>Soft</strong> (a light hit is already
   loud), <strong>Medium</strong>, <strong>Hard</strong> (hit hard to be loud) or <strong>Full</strong> (every hit the
   same, as loud as it gets).</li>
@@ -428,7 +448,11 @@ Choose the pad, and raise with knobs 1 and 2 where it goes down and where it let
   <img loading="lazy" src="screens/pads.png" width="1280" height="480" alt="Pad settings: what each of the 16 pads reads, and its two levels">
 </figure>
 <h3 id="bento">Bento</h3>
-<p>The battery, the card, the version, and how busy the bento is. If the sound crackles, look here:
+<figure>
+  <img loading="lazy" src="screens/system.png" width="1280" height="480" alt="The Bento tab: battery, free room on the card, version, and how busy the bento is">
+</figure>
+<p>The battery, the free room on the card (counted while nothing plays), the version, and how busy the bento is. If
+the sound crackles, look here:
 <strong>Late / dropped</strong> counts pieces of sound that weren't ready in time and sounds that were faded out to keep
 up, <strong>card behind</strong> moments when the SD card was too slow. ☰ has <a href="#microsd">microSD mode</a>.</p>
 </section>
@@ -444,7 +468,8 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
 </section>
 <section id="midi">
 <h2>MIDI</h2>
-<p><strong>New, and not yet tried with a controller or any other gear</strong>, only with messages sent from a computer.</p>
+<p><strong>New.</strong> Tried with one USB controller and with messages sent from a computer. The MIDI in and
+MIDI clock haven't been tried with any gear.</p>
 <ul>
   <li>A USB controller plugged into the bento, or a keyboard on the MIDI in, plays the chosen track and records like the
   pads do. A drum kit's sounds are keys 36 and up. The sustain pedal, pitch bend, pressure and the mod wheel work.</li>
@@ -452,7 +477,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
   pressure and slide change is chosen for each track, with <strong>Pressure</strong> and <strong>Slide</strong> in ☰ on
   Tracks. The movements are recorded with the notes; <strong>Clear expression</strong> in ☰ on Seq takes them out.</li>
   <li>A MIDI clock that comes in is followed, with its Start and Stop.</li>
-  <li>While none comes in, the bento sends its own clock to a USB controller, not yet to the MIDI out jack.</li>
+  <li>While none comes in, the bento sends its own clock to a USB controller, not to the MIDI out jack.</li>
 </ul>
 </section>
 <section id="power">
@@ -472,13 +497,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
 </ul>
 </section>
 <section id="missing">
-<h2>Not there yet</h2>
-<ul>
-  <li>MIDI out on the jack, pitch bend and controller knobs.</li>
-  <li>Recording from the inputs.</li>
-  <li>Loading a whole folder of samples as one instrument. <strong>Load folder</strong> only says so.</li>
-  <li>Renaming, moving or deleting presets on the bento. Use a computer.</li>
-</ul>
+<h2>Ideas and bugs</h2>
 <p>Ideas and bugs are in the <a href="https://github.com/blablack/shokado-firmware/issues">issues on GitHub</a>.</p>
 </section>
 </main>

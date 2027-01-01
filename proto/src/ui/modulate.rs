@@ -172,13 +172,6 @@ impl Ui {
         self.moving = None;
     }
 
-    pub(super) fn tap_lanes(&mut self, tap: Tap) {
-        match tap {
-            Tap::LaneRow(row) => self.choose_lane(row.into()),
-            _ => self.lane_row = u8::from(self.lane_row == 0),
-        }
-    }
-
     pub(super) fn tap_matrix(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {
         match tap {
             Tap::Source(row) => self.mod_row = row,

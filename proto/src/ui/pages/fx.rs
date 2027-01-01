@@ -5,6 +5,7 @@ use crate::effects;
 use crate::sidechain;
 use crate::ui::canvas::*;
 use crate::ui::draw::{name_face, Style, COLUMN};
+use crate::ui::effect_icons::{draw_icon, has_icon, ICON};
 use crate::ui::*;
 
 impl Ui {
@@ -88,7 +89,16 @@ impl Ui {
                 canvas.text(at, note, Face::S22, DIM, Align::Center);
             }
         } else {
-            let at = Rect::new(x, 8, 632, 50);
+            let mut at = Rect::new(x, 8, 632, 50);
+            if has_icon(insert.kind) {
+                // The icon and the name, centred as one.
+                const GAP: i32 = 14;
+                let wide = width(name, Face::B41);
+                let left = x + (632 - ICON - GAP - wide) / 2;
+                let top = at.y + (at.high - ICON) / 2;
+                draw_icon(canvas, (left, top), insert.kind, TEXT);
+                at = Rect::new(left + ICON + GAP, at.y, wide, at.high);
+            }
             canvas.text(at, name, Face::B41, TEXT, Align::Center);
             let slot = self.effect_slot();
             let color = match TRACK_COLORS.get(slot) {

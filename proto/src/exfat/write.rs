@@ -10,7 +10,8 @@ use super::*;
 
 /// Our own names are at most this long, so that their records fit in one block, which is
 /// written in one go.
-pub const SAVE_NAME_MAX: usize = 64;
+/// As many as a set of records that fits in one block can hold.
+pub const SAVE_NAME_MAX: usize = 208;
 
 /// The only folder that anything is deleted from (#110, the user, 2026-12-30).
 pub const PROJECTS_FOLDER: &str = "Projects";
@@ -338,6 +339,23 @@ impl Volume {
             }
         }
         Err(DAMAGED)
+    }
+
+    /// How many blocks of the card are free: those of the clusters that aren't in use.
+    pub fn free_blocks(&self, disk: &mut impl Disk) -> Result<u32, Error> {
+        const EACH: u32 = BLOCK as u32 * 8;
+        let bitmap = self.bitmap(disk)?;
+        let mut free = 0;
+        for first in (0..self.clusters).step_by(EACH as usize) {
+            let (block, ..) = self.bit(disk, &bitmap, first + 2)?;
+            let data = disk.read(block)?;
+            // The last block may have bits for clusters that aren't there.
+            let there = (self.clusters - first).min(EACH);
+            for n in 0..there {
+                free += u32::from(!data[(n / 8) as usize] >> (n % 8) & 1);
+            }
+        }
+        Ok(free * self.blocks_per_cluster)
     }
 
     /// The block and place in it of a cluster's bit.

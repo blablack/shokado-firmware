@@ -2,16 +2,28 @@
 //! project gets.
 
 use super::knobs::note_letter;
-use super::{text, Text, SCALES};
+use super::{text, Text, ALL, SCALES, SCALE_ORDER};
 use crate::project::Project;
 
-/// "All" is every note.
-const ALL: u8 = SCALES.len() as u8 - 1;
-const SCALED: u8 = ALL;
-/// The choices of a new project's key: each root with each scale, then "All", then one
-/// picked at random.
-const KEYS_ALL: u8 = 12 * SCALED;
-pub const KEYS_RANDOM: u8 = KEYS_ALL + 1;
+/// The choices of a new project's key and mode. After the twelve notes and after the
+/// scales comes one that is picked at random.
+pub const ROOT_RANDOM: u8 = 12;
+pub const SCALE_RANDOM: u8 = SCALES.len() as u8;
+
+/// Where a choice of scale is in the knob's order, with "Random" after the last.
+pub fn scale_place(choice: u8) -> usize {
+    let place = SCALE_ORDER.iter().position(|scale| *scale == choice);
+    place.unwrap_or(SCALE_ORDER.len())
+}
+
+/// The choice this many places from `choice`, up to the last scale or, with `random`, one
+/// further.
+pub fn scale_turned(choice: u8, steps: i32, random: bool) -> u8 {
+    let last = SCALE_ORDER.len() - usize::from(!random);
+    let place = scale_place(choice).saturating_add_signed(steps as isize);
+    let place = place.min(last);
+    SCALE_ORDER.get(place).copied().unwrap_or(SCALE_RANDOM)
+}
 
 fn notes(scale: u8) -> u16 {
     SCALES[usize::from(scale) % SCALES.len()].1
@@ -42,32 +54,42 @@ pub fn pad_key(project: &Project, place: usize, octave: i8) -> u8 {
     key.clamp(0, 127) as u8
 }
 
-/// The root and scale of a new project, for this choice. `random` is any number.
-pub fn new_key(choice: u8, random: u32) -> (u8, u8) {
-    let choice = if choice >= KEYS_RANDOM {
-        // Never "All".
-        (random % u32::from(KEYS_ALL)) as u8
-    } else {
-        choice
+/// The root and scale of a new project, for these choices. `random` is any number. A scale
+/// picked at random is never "All".
+pub fn new_key(root: u8, scale: u8, random: u32) -> (u8, u8) {
+    let root = match root {
+        ROOT_RANDOM.. => (random % 12) as u8,
+        root => root,
     };
-    if choice == KEYS_ALL {
-        (0, ALL)
-    } else {
-        (choice / SCALED, choice % SCALED)
+    let scale = match scale {
+        // All but the last in the knob's order, which is "All".
+        SCALE_RANDOM.. => SCALE_ORDER[(random / 12) as usize % (SCALE_ORDER.len() - 1)],
+        scale => scale,
+    };
+    (root, scale)
+}
+
+/// The root and scale of the one choice that builds from before kept for both: each root
+/// with each scale, then "All", then random.
+pub fn from_old_choice(choice: u16) -> (u8, u8) {
+    let per_root = u16::from(ALL);
+    match choice.cmp(&(12 * per_root)) {
+        core::cmp::Ordering::Less => ((choice / per_root) as u8, (choice % per_root) as u8),
+        core::cmp::Ordering::Equal => (0, ALL),
+        core::cmp::Ordering::Greater => (ROOT_RANDOM, SCALE_RANDOM),
     }
 }
 
-pub(super) fn key_name(choice: u8) -> Text {
-    if choice >= KEYS_RANDOM {
+pub(super) fn root_name(choice: u8) -> Text {
+    if choice >= ROOT_RANDOM {
         return text(format_args!("Random"));
     }
-    match new_key(choice, 0) {
-        (_, ALL) => text(format_args!("All")),
-        (root, scale) => {
-            let scale = SCALES[usize::from(scale)].0;
-            text(format_args!("{} {scale}", note_letter(root).as_str()))
-        }
-    }
+    text(format_args!("{}", note_letter(choice).as_str()))
+}
+
+pub(super) fn mode_name(choice: u8) -> Text {
+    let scale = SCALES.get(usize::from(choice));
+    text(format_args!("{}", scale.map_or("Random", |scale| scale.0)))
 }
 
 #[cfg(test)]
@@ -94,12 +116,47 @@ mod tests {
     }
 
     #[test]
-    fn a_new_key_is_as_chosen_and_random_is_never_all() {
-        assert_eq!(new_key(0, 9), (0, 0));
-        assert_eq!(new_key(11, 9), (2, 1));
-        assert_eq!(new_key(KEYS_ALL, 9), (0, ALL));
-        assert!((0..200).all(|random| new_key(KEYS_RANDOM, random).1 != ALL));
-        assert_eq!(key_name(6).as_str(), "C# Major");
-        assert_eq!(key_name(KEYS_RANDOM).as_str(), "Random");
+    fn every_scale_has_its_notes_and_a_place_on_the_knob() {
+        let above = |name: &str| {
+            let (_, notes) = SCALES.iter().find(|scale| scale.0 == name).unwrap();
+            let above = (0..12).filter(|note| notes >> note & 1 != 0);
+            above.collect::<std::vec::Vec<u8>>()
+        };
+        assert_eq!(above("Phrygian"), [0, 1, 3, 5, 7, 8, 10]);
+        assert_eq!(above("Lydian"), [0, 2, 4, 6, 7, 9, 11]);
+        assert_eq!(above("Mixolydian"), [0, 2, 4, 5, 7, 9, 10]);
+        assert_eq!(above("Locrian"), [0, 1, 3, 5, 6, 8, 10]);
+        assert_eq!(above("Harm. minor"), [0, 2, 3, 5, 7, 8, 11]);
+        assert_eq!(above("Mel. minor"), [0, 2, 3, 5, 7, 9, 11]);
+        assert_eq!(above("Phryg. dom."), [0, 1, 4, 5, 7, 8, 10]);
+        for scale in 0..SCALE_RANDOM {
+            assert_eq!(SCALE_ORDER[scale_place(scale)], scale);
+        }
+        assert_eq!(scale_turned(2, 1, false), 6);
+        assert_eq!(scale_turned(ALL, 1, false), ALL);
+        assert_eq!(scale_turned(ALL, 1, true), SCALE_RANDOM);
+        assert_eq!(scale_turned(SCALE_RANDOM, -1, true), ALL);
+        assert_eq!(scale_turned(0, -5, true), 0);
+    }
+
+    #[test]
+    fn a_new_key_is_as_chosen_and_a_random_mode_is_never_all() {
+        assert_eq!(new_key(0, 0, 9), (0, 0));
+        assert_eq!(new_key(2, ALL, 9), (2, ALL));
+        assert!((0..500).all(|random| {
+            let (root, scale) = new_key(ROOT_RANDOM, SCALE_RANDOM, random);
+            root < 12 && scale != ALL && scale < SCALE_RANDOM
+        }));
+        assert_eq!(root_name(1).as_str(), "C#");
+        assert_eq!(root_name(ROOT_RANDOM).as_str(), "Random");
+        assert_eq!(mode_name(ALL).as_str(), "All");
+        assert_eq!(mode_name(SCALE_RANDOM).as_str(), "Random");
+        // What builds from before kept: C# Major, "All" and "Random".
+        assert_eq!(from_old_choice(u16::from(ALL) + 1), (1, 1));
+        assert_eq!(from_old_choice(12 * u16::from(ALL)), (0, ALL));
+        assert_eq!(
+            from_old_choice(12 * u16::from(ALL) + 1),
+            (ROOT_RANDOM, SCALE_RANDOM)
+        );
     }
 }

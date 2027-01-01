@@ -4,15 +4,27 @@
 
 use crate::project::*;
 
-/// Name, and the notes above the root that belong to it, one bit each.
-pub const SCALES: [(&str, u16); 6] = [
+/// Name, and the notes above the root that belong to it, one bit each. A project keeps the
+/// number of its scale, so new ones go at the end.
+pub const SCALES: [(&str, u16); 13] = [
     ("Minor", 0b0101_1010_1101),
     ("Major", 0b1010_1011_0101),
     ("Dorian", 0b0110_1010_1101),
     ("Minor 5", 0b0100_1010_1001),
     ("Major 5", 0b0010_1001_0101),
     ("All", 0b1111_1111_1111),
+    ("Phrygian", 0b0101_1010_1011),
+    ("Lydian", 0b1010_1101_0101),
+    ("Mixolydian", 0b0110_1011_0101),
+    ("Locrian", 0b0101_0110_1011),
+    ("Harm. minor", 0b1001_1010_1101),
+    ("Mel. minor", 0b1010_1010_1101),
+    ("Phryg. dom.", 0b0101_1011_0011),
 ];
+/// "All", which is every note.
+pub const ALL: u8 = 5;
+/// The order that a knob goes through them in: those of seven notes, of five, then "All".
+pub const SCALE_ORDER: [u8; SCALES.len()] = [0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 3, 4, ALL];
 const MAJOR: u16 = SCALES[1].1;
 
 pub const CHORDS: [&str; 5] = ["Triad", "7th", "Sus2", "Sus4", "Power"];

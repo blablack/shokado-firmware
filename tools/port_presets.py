@@ -20,7 +20,7 @@ from pathlib import Path
 
 PADS = 16
 # SAMPLE_PATH in proto/src/project.rs.
-LONGEST_PATH = 96
+LONGEST_PATH = 208
 # The name of a preset's list of sounds, by its kind.
 LISTS = ("pads", "zones", "sounds", "oscillators", "slices")
 # Stock's wave position goes up to this, ours up to 1000.

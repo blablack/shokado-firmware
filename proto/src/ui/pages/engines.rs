@@ -260,15 +260,17 @@ impl Ui {
             super::inst::stem(studio.project.samples[n].as_str())
         });
         let title = text(format_args!("{letter}  {name}"));
-        let title = fitting(title.as_str(), Face::B26, 600);
-        let at = Rect::new(left + 16, 12, 600, 36);
+        let title = fitting(title.as_str(), Face::B26, 440);
+        let at = Rect::new(left + 16, 12, 440, 36);
         canvas.text(at, title, Face::B26, TEXT, Align::Left);
+        let load = Tap::LoadTable(u8::from(second));
+        self.small_button(canvas, left + 476, 140, "Load", load);
         let Some(table) = table else {
             let at = Rect::new(left + 16, 160, 600, 36);
             let line = if number.is_some() {
                 "This file didn't load as a wavetable"
             } else {
-                "Random picks one from the card"
+                "Load one, or Random picks one"
             };
             canvas.text(at, line, Face::S22, DIM, Align::Center);
             return;

@@ -464,10 +464,11 @@ impl Ui {
             Tap::Make(kind) => self.make(kind, studio.project),
             Tap::StepBack => self.request = Some(Request::StepBack),
             Tap::Chords | Tap::Arp | Tap::Hold => self.tap_play(tap, studio.project),
-            Tap::LoadFolder => self.say("Choosing a folder isn't designed yet"),
             Tap::Keep(what) => self.tap_keep(what, studio.project),
             Tap::Mode => self.next_mode(studio.project),
-            Tap::LoadSample => self.pick_sample(),
+            Tap::LoadSample => self.pick_sample(self.chosen[self.track], false),
+            Tap::LoadFolder => self.pick_sample(self.chosen[self.track], true),
+            Tap::LoadTable(table) => self.pick_sample(table, false),
             Tap::Preset(track) => {
                 self.choose_track(usize::from(track));
                 (self.page, self.tabs[Page::Inst as usize]) = (Page::Inst, PRESETS_TAB as u8);
@@ -512,7 +513,6 @@ impl Ui {
             | Tap::RemovePart => arrange::tap(self, tap, studio),
             Tap::Ask(PresetAsk::Load) if self.tap_load_sample(studio.project) => {}
             Tap::Folder(_) | Tap::Entry(_) | Tap::Ask(_) | Tap::CancelSave => self.tap_presets(tap),
-            Tap::Later => self.say("Not designed yet"),
             Tap::Select => self.toggle_select(),
             Tap::Notes(action) => self.note_action(action, studio),
             Tap::CopyPattern => self.copy_pattern(studio),
@@ -533,7 +533,7 @@ impl Ui {
             | Tap::ReplaceProject
             | Tap::OtherName
             | Tap::RenameTrack => self.tap_keyboard(tap, studio.project),
-            Tap::SeqView | Tap::LaneRow(_) => self.tap_lanes(tap),
+            Tap::LaneRow(row) => self.choose_lane(row.into()),
             Tap::Touch(_) | Tap::ClearMoves | Tap::ClearNotes => self.tap_touch(tap, studio),
             Tap::Choose(strength) => self.answer(strength, studio),
             _ => self.tap_project(tap),
@@ -707,11 +707,22 @@ impl Ui {
         }
     }
 
+    /// Another idea takes the place of the project: without asking, if it is an idea that
+    /// nothing was done to.
+    fn another_idea(&mut self, next: Request) {
+        if self.idea {
+            (self.view, self.request) = (View::Project, Some(next));
+        } else {
+            self.leave_for(next);
+        }
+    }
+
     /// Do what was waiting behind the question about unsaved changes. Another project
     /// shows itself on Song.
     fn go_on(&mut self, next: Request) {
         if matches!(next, Request::Open(_) | Request::New) {
             (self.tabs[Page::Proj as usize], self.projects_shown) = (0, false);
+            self.keep = 0;
         }
         (self.view, self.request) = (View::Project, Some(next));
     }
@@ -724,8 +735,15 @@ impl Ui {
                 self.asking = Some(Request::Delete(self.project_at));
             }
             Tap::New => self.leave_for(Request::New),
-            Tap::Idea if self.idea => self.request = Some(Request::Idea),
-            Tap::Idea => self.leave_for(Request::Idea),
+            Tap::Idea if self.from_idea => self.view = View::Idea,
+            Tap::Idea => self.another_idea(Request::Idea(0)),
+            Tap::KeepPart(part) => self.keep ^= 1 << part,
+            // With parts kept the project stays, so nothing is lost that was asked to stay.
+            Tap::NewIdea if self.keep != 0 => {
+                (self.view, self.request) = (View::Project, Some(Request::Idea(self.keep)));
+            }
+            Tap::NewIdea => self.another_idea(Request::Idea(0)),
+            Tap::LastIdea if self.idea_back => self.another_idea(Request::IdeaBack),
             Tap::Save => self.request = Some(Request::Save),
             Tap::SaveCopy => self.request = Some(Request::SaveCopy),
             // A project that was never saved is named by saving it.

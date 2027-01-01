@@ -6,6 +6,8 @@ stock's firmware on both chips and starts as a groovebox. Not affiliated with 10
 **No warranty, at your own risk.** Changed firmware can break your bento, and this one also controls
 how its battery is charged. It has been tried on one bento only.
 
+It is being discussed on [Discord](https://discord.gg/gM692Pj5xU).
+
 ## What is where
 
 | Folder | |

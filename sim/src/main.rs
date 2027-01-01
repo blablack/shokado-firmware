@@ -74,15 +74,20 @@ fn serve(request: Request, ui: &mut Ui, machine: &mut Machine) {
             machine.clear(ui);
             let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
             let random = clock.map_or(0, |time| time.subsec_micros());
-            let key = shokado_proto::ui::scale::new_key(ui.extras.new_key, random);
+            let key =
+                shokado_proto::ui::scale::new_key(ui.extras.new_root, ui.extras.new_scale, random);
             (machine.project.root, machine.project.scale) = key;
             "New project".to_string()
         }
+        // The demo says how much it is.
+        Request::CardRoom => return,
         Request::SaveSystem => "Pad settings are only kept on the bento".to_string(),
         Request::Delete(_) => "Projects are only deleted on the bento".to_string(),
         Request::Rename => "Projects are only renamed on the bento".to_string(),
         Request::CardMode => "microSD mode is only on the bento".to_string(),
-        Request::Idea => "Random ideas are only made on the bento".to_string(),
+        Request::Idea(_) | Request::IdeaBack => {
+            "Random ideas are only made on the bento".to_string()
+        }
         Request::ExportStems | Request::NextStem => {
             "Stems are only exported on the bento".to_string()
         }

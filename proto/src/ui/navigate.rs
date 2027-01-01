@@ -111,7 +111,7 @@ impl Ui {
             return;
         };
         let now = apart((one, other));
-        let rows = self.lane_row == 0;
+        let rows = !self.on_lanes();
         self.zoom_roll(&mut anchor, now, &view, rows);
         self.navigate.two = Some(Two {
             anchor: Some(anchor),

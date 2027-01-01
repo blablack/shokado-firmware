@@ -204,7 +204,7 @@ impl Ui {
         }
         let names = if drums { 150 } else { 96 };
         View {
-            left: if self.lane_row > 0 { LANE_LEFT } else { names },
+            left: if self.on_lanes() { LANE_LEFT } else { names },
             rows,
             low,
             scroll,

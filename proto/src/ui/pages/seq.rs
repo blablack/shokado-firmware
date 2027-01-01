@@ -51,7 +51,7 @@ impl Ui {
         let number = studio.engine.pattern(self.track);
         let pattern = &studio.project.tracks[self.track].patterns[number];
         let view = self.roll_view(studio.project, number);
-        if self.lane_row > 0 {
+        if self.on_lanes() {
             self.draw_lane_view(canvas, studio, &view, number);
         } else {
             self.draw_rows(canvas, studio, &view);
@@ -82,7 +82,7 @@ impl Ui {
         }
         let ruler = Rect::new(view.left, 0, view.wide(), TOP);
         self.area(ruler, Tap::Ruler);
-        if self.lane_row > 0 {
+        if self.on_lanes() {
             return;
         }
         let rows = view.rows * view.row_high();

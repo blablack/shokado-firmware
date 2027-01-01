@@ -46,6 +46,15 @@ impl Style {
     }
 }
 
+/// Seq's menu on its Notes tab. Automation's is its end.
+const NOTES_MENU: &[(&str, Tap)] = &[
+    ("Quantize", Tap::Question(Question::Quantize)),
+    ("Humanize", Tap::Question(Question::Humanize)),
+    ("Clear notes", Tap::ClearNotes),
+    ("Clear expression", Tap::ClearMoves),
+    ("Play direction", Tap::Question(Question::Direction)),
+];
+
 impl Ui {
     /// Draw the whole screen.
     pub fn draw(&mut self, canvas: &mut Canvas, studio: &Studio) {
@@ -129,22 +138,14 @@ impl Ui {
                 ("Voice priority", Tap::Question(Question::Priority)),
                 ("Output", Tap::Question(Question::Output)),
             ],
-            Page::Seq if self.lane_row > 0 => &[
-                ("Notes", Tap::SeqView),
-                ("Quantize", Tap::Question(Question::Quantize)),
-                ("Humanize", Tap::Question(Question::Humanize)),
-                ("Play direction", Tap::Question(Question::Direction)),
-                ("Keep faults", Tap::KeepFaults),
-            ],
-            Page::Seq => &[
-                ("Automation", Tap::SeqView),
-                ("Quantize", Tap::Question(Question::Quantize)),
-                ("Humanize", Tap::Question(Question::Humanize)),
-                ("Clear notes", Tap::ClearNotes),
-                ("Clear expression", Tap::ClearMoves),
-                ("Play direction", Tap::Question(Question::Direction)),
-                ("Keep faults", Tap::KeepFaults),
-            ],
+            Page::Seq => match self.shown_tab(project) {
+                AUTOMATION_TAB => NOTES_MENU.split_at(3).1,
+                GLITCH_TAB => &[
+                    ("Keep faults", Tap::KeepFaults),
+                    ("Play direction", Tap::Question(Question::Direction)),
+                ],
+                _ => NOTES_MENU,
+            },
             Page::Launch if jamming => &[
                 ("End jam", Tap::Jam),
                 ("Copy pattern", Tap::CopyPattern),
@@ -172,17 +173,9 @@ impl Ui {
             }
             Page::Song if jamming => &[("End jam", Tap::Jam)],
             Page::Song => &[("Record jam", Tap::Jam)],
-            Page::Inst if self.shown_tab(project) == PRESETS_TAB => &[
-                ("Rename", Tap::Later),
-                ("Move to folder", Tap::Later),
-                ("New folder", Tap::Later),
-                ("Delete", Tap::Later),
-            ],
-            Page::Inst => &[
-                ("New instrument", Tap::Question(Question::NewKind)),
-                ("Slice this sound", Tap::Make(SAMPLER)),
-                ("Granulate this sound", Tap::Make(GRANULAR)),
-            ],
+            // Nothing can be done to a preset from a menu yet.
+            Page::Inst if self.shown_tab(project) == PRESETS_TAB => &[],
+            Page::Inst => self.look(project, self.track).menu(),
             Page::Proj if self.view == View::Project && self.tab() == 0 => &[
                 ("Save", Tap::Save),
                 ("Save as a copy", Tap::SaveCopy),
@@ -462,7 +455,7 @@ impl Ui {
 }
 
 /// A box that lies over the page.
-fn draw_popup(canvas: &mut Canvas, rect: Rect, radius: i32) {
+pub(super) fn draw_popup(canvas: &mut Canvas, rect: Rect, radius: i32) {
     canvas.round(rect, radius, POPUP);
     canvas.outline(rect, radius, POPUP_EDGE, 2);
 }

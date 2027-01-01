@@ -7,9 +7,28 @@ use super::*;
 
 /// Every tab there is, in the order of the icons in tools/icons.py, then those whose icon is
 /// drawn here: the font is in the flashed build, so a new icon in it means flashing.
-pub(super) const TABS: [&str; 20] = [
-    "Sample", "Grain", "Envelope", "Filter", "Play", "Presets", "Tracks", "Sends", "Song", "Setup",
-    "Track", "Master", "Bento", "Waves", "Notes", "Glitch", "Mod", "LFO", "EQ", "Projects",
+pub(super) const TABS: [&str; 21] = [
+    "Sample",
+    "Grain",
+    "Envelope",
+    "Filter",
+    "Play",
+    "Presets",
+    "Tracks",
+    "Sends",
+    "Song",
+    "Setup",
+    "Track",
+    "Master",
+    "Bento",
+    "Waves",
+    "Notes",
+    "Glitch",
+    "Mod",
+    "LFO",
+    "EQ",
+    "Projects",
+    "Automation",
 ];
 /// The chosen tab shows its name, the others only their icon.
 const CHOSEN_WIDE: i32 = 150;
@@ -32,6 +51,16 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
         for row in 0..3 {
             canvas.fill(Rect::new(x + 2, y + 3 + row * 6, 3, 3), ink);
             canvas.fill(Rect::new(x + 7, y + 3 + row * 6, 11, 3), ink);
+        }
+        return;
+    }
+    if name == "Automation" {
+        // A line from point to point, as drawn in a lane.
+        for (n, up) in [3, 5, 8, 11, 13, 11, 8, 8, 8].into_iter().enumerate() {
+            canvas.fill(Rect::new(x + 1 + n as i32 * 2, y + 17 - up, 2, 3), ink);
+        }
+        for (right, down) in [(0, 13), (8, 3), (16, 8)] {
+            canvas.fill(Rect::new(x + right, y + down, 5, 5), ink);
         }
         return;
     }

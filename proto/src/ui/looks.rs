@@ -26,6 +26,20 @@ impl Look {
         }
     }
 
+    /// What Inst's menu offers: a new instrument, and what the chosen sound can be made into.
+    pub(super) fn menu(self) -> &'static [(&'static str, Tap)] {
+        const NEW: (&str, Tap) = ("New instrument", Tap::Question(Question::NewKind));
+        const SLICE: (&str, Tap) = ("Slice this sound", Tap::Make(SAMPLER));
+        const GRANULATE: (&str, Tap) = ("Granulate this sound", Tap::Make(GRANULAR));
+        const ALL: &[(&str, Tap)] = &[NEW, SLICE, GRANULATE];
+        match self {
+            Self::Kit | Self::Multisample => ALL,
+            Self::Sampler => &[NEW, GRANULATE],
+            Self::Granular => ALL.split_at(2).0,
+            Self::Wavetable | Self::Rings => ALL.split_at(1).0,
+        }
+    }
+
     /// The tabs of the Sound page: what each is called, and what it shows.
     fn tabs(self) -> &'static [(&'static str, usize)] {
         const SAMPLE: (&str, usize) = ("Sample", 0);
@@ -36,11 +50,11 @@ impl Look {
         const MOD: (&str, usize) = ("Mod", MOD_TAB);
         const LFO: (&str, usize) = ("LFO", LFO_TAB);
         match self {
-            Self::Kit | Self::Sampler => &[SAMPLE, ENVELOPE, FILTER, PRESETS, MOD, LFO],
-            Self::Multisample => &[SAMPLE, ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
-            Self::Granular => &[("Grain", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
-            Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
-            Self::Rings => &[("Strike", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
+            Self::Kit | Self::Sampler => &[SAMPLE, ENVELOPE, FILTER, MOD, LFO, PRESETS],
+            Self::Multisample => &[SAMPLE, ENVELOPE, FILTER, PLAY, MOD, LFO, PRESETS],
+            Self::Granular => &[("Grain", 0), ENVELOPE, FILTER, PLAY, MOD, LFO, PRESETS],
+            Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, MOD, LFO, PRESETS],
+            Self::Rings => &[("Strike", 0), ENVELOPE, FILTER, PLAY, MOD, LFO, PRESETS],
         }
     }
 }
@@ -162,7 +176,11 @@ impl Ui {
                 ("Bento", BENTO_TAB),
             ],
             Page::Fx => &[("Track", 0), ("Master", 1)],
-            Page::Seq => &[("Notes", 0), ("Glitch", GLITCH_TAB)],
+            Page::Seq => &[
+                ("Notes", 0),
+                ("Automation", AUTOMATION_TAB),
+                ("Glitch", GLITCH_TAB),
+            ],
             _ => &[],
         }
     }

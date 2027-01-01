@@ -20,8 +20,7 @@
   <h1>Install</h1>
   <p class="lead">What it involves, and how to get back.</p>
   <p class="warning"><strong>This has been done on one bento.</strong> That one had firmware 1.7.7 and bootloader
-  1.0.8. Yours may differ. If it goes wrong it can break your bento, and nobody can promise a repair. There is no release to
-  download yet, so for now you have to build the files yourself.</p>
+  1.0.8. Yours may differ. If it goes wrong it can break your bento, and nobody can promise a repair.</p>
 </header>
 <main class="text">
 <section id="before">
@@ -36,15 +35,16 @@
 </ul>
 </section>
 <section id="build">
-<h2>Build the files</h2>
-<p>On Linux, with Python 3 and <a href="https://rustup.rs">Rust</a>:</p>
+<h2>Get the files</h2>
+<p>Download <code>bento1.bin</code> and <code>bento2.bin</code> from the <a href="https://github.com/blablack/shokado-firmware/releases">releases on GitHub</a>.
+They have nothing of 1010music's firmware in them.</p>
+<p>Or build them yourself, on Linux, with Python 3 and <a href="https://rustup.rs">Rust</a>:</p>
 <pre><code>rustup target add thumbv7em-none-eabihf
 rustup component add llvm-tools
 git clone https://github.com/blablack/shokado-firmware
 cd shokado-firmware
 tools/image.py build</code></pre>
-<p><code>bento1.bin</code> and <code>bento2.bin</code> are then in <code>private/builds/shokado-0.0.1/</code>. They have
-nothing of 1010music's firmware in them.</p>
+<p><code>bento1.bin</code> and <code>bento2.bin</code> are then in <code>private/builds/shokado-0.0.1/</code>.</p>
 </section>
 <section id="install">
 <h2>Install</h2>

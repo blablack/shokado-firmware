@@ -4,16 +4,36 @@
 use core::fmt::Write;
 
 use shokado_proto::exfat::Entry;
-use shokado_proto::idea::{self, Picks, MOST_BYTES, PARTS};
+use shokado_proto::idea::{self, Picks, Record, MOST_BYTES, PARTS};
 use shokado_proto::wavetable::Dice;
 use shokado_proto::{browse, preset};
 
 use super::*;
 
+/// The idea as it is and the one before, which only mean something once
+/// [`Ui::from_idea`](shokado_proto::ui::Ui::from_idea) says so. Too big for the stack.
+struct Ideas {
+    now: Record,
+    before: Record,
+    back: bool,
+}
+
+/// Behind the tables of engines.rs.
+const IDEAS: u32 = 0xC498_0000;
+const _: () = assert!(size_of::<Ideas>() <= 0x1_0000);
+
+/// Safe to call for one user at a time: only this file uses that memory.
+fn ideas() -> &'static mut Ideas {
+    // Safe: the memory runs, and a record is read only after it was written.
+    unsafe { &mut *(IDEAS as *mut Ideas) }
+}
+
 impl Session {
-    /// A new project with a few tracks made up.
+    /// A new project with a few tracks made up. `keep`: the parts of the idea before that
+    /// stay, as bits.
     pub(super) fn random_idea(
         &mut self,
+        keep: u8,
         time: &mut Millis,
         say: &mut impl Write,
     ) -> Result<(), &'static str> {
@@ -23,23 +43,82 @@ impl Session {
         let mut dice = Dice::new(cortex_m::peripheral::DWT::cycle_count() ^ time.now());
         // All of them are looked at before the old project goes.
         let picks = choose(time, &mut dice)?;
-        self.forget_sounds();
-        self.project.clear();
-        let mut found = [false; PARTS];
-        for (part, found) in found.iter_mut().enumerate() {
-            if !picks.found(part) {
+        let again = self.screens.from_idea();
+        let keep = if again { keep } else { 0 };
+        let ideas = ideas();
+        if again {
+            ideas.before = ideas.now;
+        }
+        ideas.back = again;
+        let next = &mut ideas.now;
+        if keep == 0 {
+            next.seed = dice.roll(0, u32::MAX - 1);
+        }
+        let mut write = [false; PARTS];
+        for (part, write) in write.iter_mut().enumerate() {
+            if keep & 1 << part != 0 {
                 continue;
             }
-            let path = picks.chosen[part];
-            match self.load_preset(time, part, path.as_str(), say) {
-                Ok(()) => *found = true,
-                Err(why) => {
-                    let _ = write!(say, "# groove {}: {why}\r\n", path.as_str());
-                }
+            next.parts[part] = dice.roll(0, u32::MAX - 1);
+            next.paths[part] = SamplePath::EMPTY;
+            if picks.found(part) {
+                next.paths[part] = picks.chosen[part];
+                *write = true;
             }
         }
-        idea::compose(self.project, &mut dice, found);
+        self.build_idea(write, keep == 0, time, say)
+    }
+
+    /// The idea before the last one, and the last one again when asked once more.
+    pub(super) fn last_idea(
+        &mut self,
+        time: &mut Millis,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        let ideas = ideas();
+        if !self.screens.from_idea() || !ideas.back {
+            return Err("there is no idea to go back to");
+        }
+        self.screens.say("Going back...");
+        self.draw_all();
+        core::mem::swap(&mut ideas.now, &mut ideas.before);
+        // Of another tempo and key it is all of it, else only what differs.
+        let fresh = ideas.now.seed != ideas.before.seed;
+        let mut write = [false; PARTS];
+        for (part, write) in write.iter_mut().enumerate() {
+            let differs = ideas.now.parts[part] != ideas.before.parts[part];
+            *write = (fresh || differs) && !ideas.now.paths[part].as_str().is_empty();
+        }
+        self.build_idea(write, fresh, time, say)
+    }
+
+    /// Load the presets of these parts and write their music.
+    fn build_idea(
+        &mut self,
+        mut write: [bool; PARTS],
+        fresh: bool,
+        time: &mut Millis,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        if fresh {
+            self.forget_sounds();
+            self.project.clear();
+        }
+        let ideas = ideas();
+        for (part, write) in write.iter_mut().enumerate() {
+            if !*write {
+                continue;
+            }
+            let path = &ideas.now.paths[part];
+            if let Err(why) = self.load_preset(time, part, path.as_str(), say) {
+                let _ = write!(say, "# groove {}: {why}\r\n", path.as_str());
+                *write = false;
+            }
+        }
+        self.rest_screen();
+        idea::compose(self.project, &ideas.now, write, fresh);
         self.opened("");
+        self.screens.idea_made(ideas.back);
         // It is in no file, so it counts as unsaved work.
         (self.changes.idea, self.changes.changed) = (true, true);
         // Said now: the first full look at the project takes a while.
@@ -80,11 +159,11 @@ fn choose(time: &mut Millis, dice: &mut Dice) -> Result<Picks, &'static str> {
             let Some(entry) = volume.next(&mut disk, &mut folder, name)? else {
                 break;
             };
-            let mut inner = Label::EMPTY;
-            let _ = write!(inner, "{}/{}", path.as_str(), name.as_str());
-            let Some(inner) = SamplePath::new(inner.as_str()) else {
+            // Not into a short text: paths can be long.
+            let mut inner = SamplePath::EMPTY;
+            if !inner.set(&[path.as_str(), "/", name.as_str()]) {
                 continue;
-            };
+            }
             if entry.folder {
                 if let Some(free) = waiting.get_mut(count) {
                     (*free, count) = (inner, count + 1);

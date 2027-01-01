@@ -93,6 +93,7 @@ impl Index {
 
     /// Keep all that is in `open`. False if it doesn't fit or can't be read to its end: the
     /// search without this then says what is wrong, if anything is.
+    #[inline(never)] // its names are big: off the stack while samples are loaded
     fn read(
         &mut self,
         volume: &Volume,

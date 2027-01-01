@@ -162,7 +162,7 @@ The levels for full and empty, and the rules above, were Claude's choice.
 | Button | What it does | Tabs | Screen and touch | Knobs | Pads |
 |---|---|---|---|---|---|
 | Tracks | Choose tracks and play them | | 8 columns: an icon for the type, name, type or "Empty", meter, effects, preset. Touch one to choose it | 1 to 4: headphones and Out 1 to 3. 7: tempo. 8: playhead | Play the chosen track. Up and Down: octave. Left and Right: track |
-| Inst | Edit the track's sound, one page per instrument type: drum kit, multisample, sampler, granular, wavetable | The type's own, Envelope, Filter, Play (not for a kit or a sampler), Presets | Waveform, key zones or kit slots | The tab's settings. Presets: 1 the folder, 2 what is in it | Play the sound |
+| Inst | Edit the track's sound, one page per instrument type: drum kit, multisample, sampler, granular, wavetable | The type's own, Envelope, Filter, Play (not for a kit or a sampler), Mod, LFO, and Presets last | Waveform, key zones or kit slots | The tab's settings. Presets: 1 the folder, 2 what is in it | Play the sound |
 | Seq | Edit the pattern | | A piano roll for every track, below. A drum kit's rows are its sounds | 1 and 2: scroll in time and pitch. 3 and 4: zoom time and pitch. 5 to 7: the selected note's velocity, length and chance. 8: grid | Play the track |
 | Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one. The current one is filled in the track's colour, or has an outline in it if it is empty | None | Patterns of the chosen track. Up, Down, Left and Right: track |
 | Scene | Whole scenes: how they sound and come in | | 16 tiles laid out as the pads, and under them the chosen scene's settings. Save what is playing, in the menu | 1: when it comes in. 2: with what. 4 to 6: bring back mutes, levels, effects | Start a scene. Up, Down, Left and Right: choose |
@@ -239,7 +239,7 @@ track. Claude's choices:
 - An empty drum kit is what an untouched track is, so Tracks calls it "Empty". The other kinds
   show their name there.
 - Filling it: a kit, a multisample, a sampler and a granular track have "Load sample". A
-  wavetable has "Random". Choosing its two tables by hand isn't built.
+  wavetable has "Random". "Load" over each table chooses it by hand (see [Single samples](#single-samples)).
 - A sample goes into a multisample at the note that its file or name says, or C3. A sample at
   the root of a zone takes that zone's place, so for files that name no note, turn the root of
   the first before loading the next.
@@ -327,7 +327,10 @@ Built on 2026-12-28 (#51, #19, #105). Until one sample can be loaded from the ca
 screens (#55), a track becomes one of these from Inst's menu: "Slice this sound" and "Granulate
 this sound" use the chosen sound of the track, and "New instrument" makes an empty one of any
 kind. The menu has only these three (#180, 2026-12-31): "Random wavetable" and "New resonator"
-were the same as New instrument. What is below is
+were the same as New instrument. Since the review of the menus the same day, each instrument
+only has those that make sense for it: a sampler has no "Slice this sound" (it has its own
+"Cut evenly" and "Cut at hits"), a granular no "Granulate this sound", and a wavetable and
+a resonator only "New instrument". What is below is
 Claude's choice unless it says otherwise, to be changed after trying it.
 
 **Sampler:** one sample cut into slices, one per pad.
@@ -473,7 +476,8 @@ the MIDI in. Claude's choices, to be changed where the user dislikes them:
 - A USB controller is powered while the groovebox is open. One at a time, plugged in
   directly: hubs don't work, nor controllers that need their own driver.
 
-Not built: a channel for each track, controller knobs.
+Left out for good (the user, 2026-12-31): a channel for each track, controller knobs, MIDI out
+on the jack and recording from the inputs.
 
 **Bend, pressure and slide** (#159, built on 2026-12-30, not tried with a controller):
 
@@ -505,7 +509,7 @@ Keeping time with other gear (#73). Claude's choices, to be changed where the us
   until it is in step.
 - While none comes in, ours goes to the USB controller's port: Start, 24 clocks a beat and
   Stop, while the song plays. After a count-in, not during it. Nothing while stopped.
-- Nothing to set up. There is no way out to the MIDI out jack yet.
+- Nothing to set up. Nothing goes to the MIDI out jack.
 
 Sent from the main loop, so each clock can be a few milliseconds early or late. Not tried
 with any gear.
@@ -587,17 +591,33 @@ Since 2026-12-30, not tried on a bento: "Rename" on Proj, "Rename track" on Trac
 scene" on Scene. Claude's choices: renaming a project saves it under the new name, unsaved
 changes included, and deletes the old file; a name that another project has is refused. A
 track or scene name is kept in the project, and an empty one gives the made up name back. Not
-built: renaming a preset, which would mean deleting outside `/Projects`, and new folders.
+built, and dropped by the user on 2026-12-31: renaming, moving and deleting presets, and new
+folders.
+So the Presets tab has no ☰: its four entries (Rename, Move to folder, New folder, Delete)
+only said that they weren't designed, and were taken out on 2026-12-31.
+
+## Seq's menu
+
+Each tab has its own (the user's OK, 2026-12-31). Fill is last on all three.
+
+| Tab | ☰ |
+|---|---|
+| Notes | Quantize, Humanize, Clear expression, Play direction |
+| Automation | Clear expression, Play direction |
+| Glitch | Keep faults, Play direction |
 
 ## Root and scale
+
+The scales, in the order the knobs go through them: Minor, Major, Dorian, Phrygian, Lydian,
+Mixolydian, Locrian, Harm. minor, Mel. minor, Phryg. dom., Minor 5, Major 5 and All.
 
 #53, decided on 2026-12-27. Built, not yet tried on a bento. On a track of keys the pads are
 locked to the scale: the bottom left pad is the root, the pads go up the scale's notes, and
 the root pads are lit in the track's colour. With the scale "All" they are chromatic. The
 piano roll shows every note, with the scale's rows lighter and the root rows standing out.
 Changing the root or scale leaves the notes that are there. New projects start in C Minor,
-or what the System settings say: the "New key" knob goes through every root and scale, then
-"All" and "Random", which never picks "All".
+or what Setup says: "New key" is one of the twelve notes or "Random", and "New mode" is one
+of the scales or "Random", which never picks "All".
 
 ## Meters
 
@@ -724,6 +744,10 @@ Decided on 2026-12-27 (#61). On the bento since 2026-12-28.
 - Undoing a preset or kit reads its old samples from the card again, which takes a moment.
 
 ## Effects
+
+Each insert shows a small picture of its effect left of the name (the user asked, 2026-12-31).
+None has no picture. Claude drew them, out of boxes, so that the fonts in the flashed build stay
+as they are: `proto/src/ui/effect_icons.rs`.
 
 "Change effect" opens the list of them (#179, built on 2026-12-31, not tried on a bento), the
 same kind of box as New instrument's. Claude's choices: four in a row, the one that is in the
@@ -908,7 +932,7 @@ time and silent.
   kit, an octave up or down on a track of keys).
 - Each time round the pattern has other accidents. Playing from the start again has the same
   ones.
-- "Keep faults" in the menu of Seq writes those of this time round (or of the last, when
+- "Keep faults" in the menu of Seq's Glitch tab writes those of this time round (or of the last, when
   stopped) into the current track's pattern, as ordinary glitched notes and other keys, and
   turns Fault off. Undo takes the notes back, not the knob.
 
@@ -936,13 +960,18 @@ Claude's choices:
   piano, organ, keys; lead, pluck, synth, bell, mallet, guitar) goes to that part first.
   Files over 24 KB, so with very many zones, are left out, as they take long to load. A
   part without a preset stays empty.
-- **Music.** 78 to 132 BPM, sometimes with swing. Any root, any of the five scales. Four bars
+- **Music.** 78 to 132 BPM, sometimes with swing. Any root; Minor, Major, Dorian, Minor 5 or Major 5. Four bars
   with a chord in each, the bass under them in an even rhythm of 3 to 7 hits. Kick in an
   even rhythm of 3 to 5, snare on 2 and 4, hats of 6 to 12, a fourth sound here and there.
   The lead's pattern is 1 to 3 bars long, so that it drifts against the rest, and some of its
   notes only play sometimes. Kit sounds are told apart by their files' names.
-- **Not built:** keeping some tracks while the others are drawn again, going back to the
-  idea before, drones and jingles, and a seed number.
+- **Keeping parts, and going back** (the user asked, 2026-12-31). On a project that began as
+  an idea, "Random idea" opens a box: tap Drums, Bass, Chords or Lead to keep them, then
+  "New idea", "Last one" or Cancel. With parts kept, tempo, key and chords stay, the other
+  tracks among the four get new presets and patterns without asking, and the project is
+  unnamed, so a saved one is left as it was. "Last one" swaps back to the idea before, rebuilt
+  from its presets: edits made to it since are not brought back.
+- **Not built:** drones and jingles, and a seed number.
 
 ## Variation in patterns
 
@@ -972,7 +1001,7 @@ Claude's choices:
   other time round backwards. Backwards is the steps in the other order. Notes keep their
   length. Recording into a pattern that goes backwards puts notes where they were heard.
 - **Lengths.** Each track's pattern has a length of its own already. A length for each row
-  of a pattern isn't built.
+  of a pattern was dropped by the user (2026-12-31).
 
 ## Glitch
 
@@ -1034,16 +1063,17 @@ from -100 to 100 for every pair. It is on two more tabs of Inst, after the other
   before 2026-12-30, and projects from then are read as they were).
 - The matrix is kept in the project, not in presets. Copying a pattern copies its lanes.
 
-**On Seq** (#145, decided on 2026-12-30, built the same day, not tried by hand). "Automation" in
-Seq's menu changes the piano roll into one lane over the whole height, with the notes faint
-behind. "Notes" in the menu goes back.
+**On Seq** (#145, decided on 2026-12-30, built the same day, not tried by hand). The
+"Automation" tab, between Notes and Glitch, shows one lane over the whole height in place of the
+piano roll, with the notes faint behind. It was in Seq's menu until the user asked for a tab on
+2026-12-31.
 
 - On the left: Lane A, Lane B and Velocity. A lane shows what it changes under its name, and a
   tap on the chosen lane's name chooses it. That fills in the lane's row of the matrix, at 100.
 - A finger draws. Velocity is a bar at each note's start, and drawing over it sets it.
 - The ruler scrolls and sets the pattern's length, and the knobs zoom, as on the piano roll.
 
-Claude's choices: the way in through the menu; a lane with nothing to change asks what, before
+Claude's choices: a lane with nothing to change asks what, before
 it draws; choosing another destination takes the old one out of the lane's row.
 
 ## Loops that follow the tempo
@@ -1162,9 +1192,12 @@ Claude's choices:
 
 - A sample at a note that a zone already has takes that zone's place, with its settings.
 - The browser for samples and the one for presets each remember their folder.
-- It shows 128 entries of a folder at most, like the preset browser.
-- A wavetable track has no "Load sample": it has two tables, and Random picks them.
-- "Load folder" on a multisample still isn't there.
+- It shows 384 entries of a folder at most, and 64 folders side by side, like the preset browser.
+- **A wavetable's tables** (the user asked, 2026-12-31): "Load" over table A or B opens the
+  same browser for that table. The table keeps its settings. Random still picks both.
+- **Load folder** on a multisample (the same day): the same browser, with "Load folder" in
+  place of "Load". It makes a multisample of the files of the open folder, each at the note
+  that the file or its name says, as `keys` does over USB.
 
 ## The card
 
@@ -1207,7 +1240,7 @@ tracks' colours.
 - **Setup**: two rows of groups. The white frame shows the row that the knobs turn, a tap on the
   other row (or Up and Down) moves it. Top: Screen (1 brightness, 2 screensaver, 3 screen off),
   Pads (4 pad lights, 5 velocity curve), Controller (6 MPE). Bottom: Recording (1 click
-  volume, 2 count-in, 3 click on, 4 notes land), Starting up (5 start with, 6 new scale). ☰:
+  volume, 2 count-in, 3 click on, 4 notes land), Starting up (5 start with, 6 new key, 7 new mode). ☰:
   Pad settings.
 - **Bento**: battery, SD card, version and turning off, and the [monitor](#monitor). ☰: microSD
   mode.

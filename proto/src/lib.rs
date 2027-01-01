@@ -86,7 +86,7 @@ pub const BLOCK_COUNT: u32 = FLASH_LEN / BLOCK_DATA as u32;
 pub const MAGIC: [u8; 4] = *b"SHKB";
 
 /// How long the name of a file or folder on the card can be in a command.
-pub const PATH_MAX: usize = 200;
+pub const PATH_MAX: usize = project::SAMPLE_PATH;
 
 /// A file or folder on the card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -21,7 +21,7 @@ pub const SONG: usize = 32;
 /// Different sample files in a project.
 pub const SAMPLES: usize = 1024;
 /// Bytes in a sample's path on the card.
-pub const SAMPLE_PATH: usize = 96;
+pub const SAMPLE_PATH: usize = 208;
 
 /// Ticks in a quarter note.
 pub const BEAT: u32 = 96;
@@ -473,6 +473,10 @@ impl Track {
         // Not as a whole array, which would take a lot of stack.
         self.slots.fill(Slot::EMPTY);
         self.preset = SamplePath::EMPTY;
+        self.clear_patterns();
+    }
+
+    pub fn clear_patterns(&mut self) {
         for pattern in &mut self.patterns {
             (pattern.steps, pattern.count, pattern.direction) = (16, 0, when::FORWARDS);
             pattern.lanes = [[0; POINTS]; LANES];
@@ -589,11 +593,23 @@ impl SamplePath {
 
     pub fn new(path: &str) -> Option<Self> {
         let mut new = Self::EMPTY;
-        new.bytes
-            .get_mut(..path.len())?
-            .copy_from_slice(path.as_bytes());
-        new.len = path.len() as u8;
-        Some(new)
+        new.set(&[path]).then_some(new)
+    }
+
+    /// Become these parts, one after the other, in place: a second path would take a lot of
+    /// stack. False when they are too long, and then it is empty.
+    pub fn set(&mut self, parts: &[&str]) -> bool {
+        self.len = 0;
+        let mut len = 0;
+        for part in parts {
+            let Some(to) = self.bytes.get_mut(len..len + part.len()) else {
+                return false;
+            };
+            to.copy_from_slice(part.as_bytes());
+            len += part.len();
+        }
+        self.len = len as u8;
+        true
     }
 
     pub fn as_str(&self) -> &str {

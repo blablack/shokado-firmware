@@ -10,8 +10,11 @@ use super::*;
 use crate::engine::Engine;
 
 /// Folders next to the open one, and things in it.
-pub const BESIDE: usize = 32;
-pub const ENTRIES: usize = 128;
+pub const BESIDE: usize = 64;
+pub const ENTRIES: usize = 384;
+/// How many of those the screens hold: the part around the highlight, as all of them would
+/// not fit in the memory of the screens.
+pub const SHOWN: usize = 128;
 /// Rows on the screen at once.
 const ROWS: usize = 6;
 
@@ -22,7 +25,9 @@ pub(super) struct Browser {
     beside: [Text; BESIDE],
     beside_count: usize,
     here: usize,
-    entries: [(Text, Entry); ENTRIES],
+    entries: [(Text, Entry); SHOWN],
+    /// Which entry of the folder is the first of those.
+    first: usize,
     count: usize,
     at: usize,
     /// Saving here would write over a preset of this name.
@@ -32,10 +37,14 @@ pub(super) struct Browser {
     trial: Trial,
     /// The folder is still being read, so nothing of it is listed yet.
     reading: bool,
+    /// It goes into or out of a folder, and the folders next to it aren't known yet.
+    moving: bool,
     /// The program was asked to read the folder since the page came up.
     shown: bool,
     /// It goes through single samples, and this sound of the track is to get one (#55).
     sample_for: Option<u8>,
+    /// Of the samples a whole folder is wanted, to make a multisample of.
+    whole: bool,
     /// The pad that is to get it has a sound: what becomes of that is being asked (#67).
     occupied: bool,
 }
@@ -46,17 +55,41 @@ impl Browser {
         beside: [Text::EMPTY; BESIDE],
         beside_count: 0,
         here: 0,
-        entries: [(Text::EMPTY, Entry::Folder); ENTRIES],
+        entries: [(Text::EMPTY, Entry::Folder); SHOWN],
+        first: 0,
         count: 0,
         at: 0,
         taken: None,
         tries: false,
         trial: Trial::None,
         reading: false,
+        moving: false,
         shown: false,
         sample_for: None,
+        whole: false,
         occupied: false,
     };
+
+    fn set_beside(&mut self, beside: &[&str], here: usize) {
+        // Not as a whole array, which would take a lot of stack.
+        self.beside.fill(Text::EMPTY);
+        for (to, name) in self.beside.iter_mut().zip(beside) {
+            *to = text(format_args!("{name}"));
+        }
+        self.beside_count = beside.len().min(BESIDE);
+        self.here = here;
+        self.moving = false;
+    }
+
+    /// A thing in the open folder, if the screens hold it.
+    fn entry(&self, n: usize) -> Option<(Text, Entry)> {
+        let held = self.entries.get(n.checked_sub(self.first)?);
+        held.filter(|_| n < self.count).copied()
+    }
+
+    fn is_folder(&self, n: usize) -> bool {
+        matches!(self.entry(n), Some((_, Entry::Folder)))
+    }
 
     /// The name of the open folder.
     pub(super) fn folder(&self) -> Text {
@@ -111,16 +144,40 @@ pub struct Listing<'a> {
     /// The folders next to this one, and which of them this is.
     pub beside: &'a [&'a str],
     pub here: usize,
+    /// Those of the folder from `first` on, see [`first_shown`].
     pub entries: &'a [(&'a str, Entry)],
+    pub first: usize,
+    /// How many the folder has.
+    pub count: usize,
     pub at: usize,
     /// The pads play the highlighted preset.
     pub tries: bool,
 }
 
+/// The first entry to give the screens, of `count`, with the highlight on `at`.
+pub fn first_shown(at: usize, count: usize) -> usize {
+    at.saturating_sub(SHOWN / 2)
+        .min(count.saturating_sub(SHOWN))
+}
+
 impl Ui {
-    /// The folder that was just given isn't read yet.
-    pub fn set_reading(&mut self) {
-        self.browser.reading = true;
+    /// Do the screens hold all the rows that are around entry `at`?
+    pub fn holds_entries(&self, at: usize) -> bool {
+        let browser = &self.browser;
+        let top = at / ROWS * ROWS;
+        let end = (top + ROWS).min(browser.count);
+        top >= browser.first && end <= browser.first + SHOWN
+    }
+
+    /// The folder at `path` isn't read yet. What was listed stays, so that the screen
+    /// doesn't flash, with the folders `beside` it once those are known.
+    pub fn set_reading(&mut self, path: &str, beside: Option<(&[&str], usize)>) {
+        let browser = &mut self.browser;
+        browser.path = text(format_args!("{path}"));
+        browser.reading = true;
+        if let Some((beside, here)) = beside {
+            browser.set_beside(beside, here);
+        }
     }
 
     /// What the preset browser shows.
@@ -128,17 +185,12 @@ impl Ui {
         let browser = &mut self.browser;
         browser.path = text(format_args!("{}", listing.path));
         browser.reading = false;
-        // Not as a whole array, which would take a lot of stack.
-        browser.beside.fill(Text::EMPTY);
-        for (to, name) in browser.beside.iter_mut().zip(listing.beside) {
-            *to = text(format_args!("{name}"));
-        }
-        browser.beside_count = listing.beside.len().min(BESIDE);
-        browser.here = listing.here;
+        browser.set_beside(listing.beside, listing.here);
         for (to, (name, entry)) in browser.entries.iter_mut().zip(listing.entries) {
             *to = (text(format_args!("{name}")), *entry);
         }
-        browser.count = listing.entries.len().min(ENTRIES);
+        browser.first = listing.first;
+        browser.count = listing.count.min(ENTRIES);
         browser.at = listing.at.min(browser.count.saturating_sub(1));
         browser.tries = listing.tries;
     }
@@ -153,9 +205,15 @@ impl Ui {
         self.browser.sample_for.map_or(0, usize::from)
     }
 
-    /// "Load sample": the browser, on the samples.
-    pub(super) fn pick_sample(&mut self) {
-        self.browser.sample_for = Some(self.chosen[self.track]);
+    /// Is a whole folder of samples being chosen, not one sample?
+    pub fn picks_folder(&self) -> bool {
+        self.picks_samples() && self.browser.whole
+    }
+
+    /// "Load sample", "Load folder" and a wavetable's "Load": the browser, on the samples,
+    /// for this sound of the track.
+    pub(super) fn pick_sample(&mut self, sound: u8, whole: bool) {
+        (self.browser.sample_for, self.browser.whole) = (Some(sound), whole);
         self.browser.count = 0;
         self.browser.shown = false;
         self.tabs[Page::Inst as usize] = PRESETS_TAB as u8;
@@ -180,9 +238,10 @@ impl Ui {
         let browser = &self.browser;
         // Not while a question or the keyboard is open: they are about the track's own
         // sounds.
-        let asking = browser.taken.is_some() || browser.occupied || self.naming.is_some();
+        let busy = browser.taken.is_some() || browser.occupied || browser.reading;
+        let asking = busy || self.naming.is_some();
         let on_page = self.page == Page::Inst && self.tab() == PRESETS_TAB && !asking;
-        let preset = browser.at < browser.count && browser.entries[browser.at].1 != Entry::Folder;
+        let preset = matches!(browser.entry(browser.at), Some((_, kind)) if kind != Entry::Folder);
         (on_page && preset).then_some((self.track, browser.at))
     }
 
@@ -211,6 +270,9 @@ impl Ui {
         let shown = self.browsing();
         let came_up = shown && !self.browser.shown;
         self.browser.shown = shown;
+        if came_up {
+            (self.browser.count, self.browser.moving) = (0, false);
+        }
         if !shown {
             // A question about a pad that was left open goes with it.
             (self.browser.sample_for, self.browser.occupied) = (None, false);
@@ -219,11 +281,15 @@ impl Ui {
     }
 
     fn ask(&mut self, ask: PresetAsk) {
+        self.browser.moving |= matches!(ask, PresetAsk::Up | PresetAsk::Into(_));
         self.request = Some(Request::Preset(ask));
     }
 
     /// Up or down the open folder.
     pub(super) fn highlight(&mut self, by: isize) {
+        if self.browser.reading {
+            return;
+        }
         let last = self.browser.count.max(1) - 1;
         self.browser.at = self.browser.at.saturating_add_signed(by).min(last);
         self.ask(PresetAsk::Highlight(self.browser.at));
@@ -236,11 +302,14 @@ impl Ui {
         let last = browser.beside_count.max(1) - 1;
         let next = browser.here.saturating_add_signed(by).min(last);
         if self.buttons_down & (1 << buttons::LEFT | 1 << buttons::RIGHT) == 0 {
+            if browser.moving || next == browser.here {
+                return;
+            }
             self.browser.here = next;
             self.ask(PresetAsk::Beside(next));
         } else if by < 0 {
             self.ask(PresetAsk::Up);
-        } else if browser.at < browser.count && browser.entries[browser.at].1 == Entry::Folder {
+        } else if !browser.reading && browser.is_folder(browser.at) {
             self.ask(PresetAsk::Into(browser.at));
         }
     }
@@ -263,9 +332,10 @@ impl Ui {
     pub(super) fn tap_presets(&mut self, tap: Tap) {
         match tap {
             Tap::Folder(n) => self.ask(PresetAsk::Beside(usize::from(n))),
+            Tap::Entry(_) | Tap::Ask(PresetAsk::Load) if self.browser.reading => {}
             Tap::Entry(n) => {
                 let n = usize::from(n);
-                if self.browser.entries[n].1 == Entry::Folder {
+                if self.browser.is_folder(n) {
                     self.ask(PresetAsk::Into(n));
                 } else {
                     self.browser.at = n;
@@ -302,10 +372,15 @@ impl Ui {
         let (hint, color) = self.browser_hint(studio);
         let at = Rect::new(16, 36, 790, 26);
         canvas.text(at, hint.as_str(), Face::S19, color, Align::Left);
+        let load = if self.picks_folder() {
+            "Load folder"
+        } else {
+            "Load"
+        };
         for (label, x, wide, ask) in [
             ("Save here", 820, 148, PresetAsk::Save),
             ("Up a folder", 976, 148, PresetAsk::Up),
-            ("Load", 1132, 140, PresetAsk::Load),
+            (load, 1132, 140, PresetAsk::Load),
         ] {
             // A sample is not saved from here.
             if ask == PresetAsk::Save && self.picks_samples() {
@@ -352,14 +427,22 @@ impl Ui {
         } else {
             "preset"
         };
-        let kit = studio.project.tracks[self.track].kind == DRUMS;
+        let kind = studio.project.tracks[self.track].kind;
+        // What the sample goes to, if not to the track as a whole.
+        let part = self.picks_samples() && (kind == DRUMS || kind == WAVETABLE);
         let mut on = text(format_args!("the track"));
-        if self.picks_samples() && kit {
+        if part && kind == DRUMS {
             on = text(format_args!("pad {}", self.sample_target() + 1));
+        } else if part {
+            let letter = if self.sample_target() == 0 { 'A' } else { 'B' };
+            on = text(format_args!("table {letter}"));
         }
         let on = on.as_str();
         if self.browser.reading {
             (text(format_args!("Reading the folder")), AMBER)
+        } else if self.picks_folder() {
+            let hint = text(format_args!("Load folder: a multisample of the files here"));
+            (hint, DIM)
         } else if !self.browser.tries {
             let hint = text(format_args!("Load puts the {what} on {on}"));
             (hint, DIM)
@@ -368,7 +451,7 @@ impl Ui {
             (hint, AMBER)
         } else {
             match self.browser.trial {
-                Trial::None if self.picks_samples() && kit => (
+                Trial::None if part => (
                     text(format_args!("Rest on a sample to try it on {on}")),
                     DIM,
                 ),
@@ -400,7 +483,9 @@ impl Ui {
         let first = self.browser.at / ROWS * ROWS;
         for (row, n) in (first..self.browser.count.min(first + ROWS)).enumerate() {
             let rect = Rect::new(324, 70 + row as i32 * 61, 948, 58);
-            let (name, entry) = self.browser.entries[n];
+            let Some((name, entry)) = self.browser.entry(n) else {
+                continue;
+            };
             let on = n == self.browser.at;
             canvas.round(rect, 8, if on { WHITE } else { PANEL });
             let ink = if on { INK } else { TEXT };
@@ -434,7 +519,7 @@ impl Ui {
                 }
             };
             canvas.text(at, kind, face, dim, Align::Right);
-            self.area(rect, Tap::Entry(n as u8));
+            self.area(rect, Tap::Entry(n as u16));
         }
         if self.browser.count == 0 {
             let at = Rect::new(324, 190, 948, 40);

@@ -5,6 +5,7 @@ use core::fmt::Write;
 use crate::project::Project;
 use crate::resample;
 use crate::ui::canvas::*;
+use crate::ui::draw::{draw_popup, BOTTOM};
 use crate::ui::draw::{Style, COLUMN};
 use crate::ui::knobs::{note_letter, Setting};
 use crate::ui::*;
@@ -96,6 +97,10 @@ impl Ui {
             View::Project => self.draw_proj_tab(canvas, studio),
             View::Pads => self.draw_pads(canvas),
             View::Resample => self.draw_resample(canvas),
+            View::Idea => {
+                self.draw_proj_tab(canvas, studio);
+                self.draw_idea_box(canvas);
+            }
             View::Ask(_) => {
                 self.draw_proj_tab(canvas, studio);
                 let name = self.shown_project();
@@ -112,6 +117,43 @@ impl Ui {
                 );
             }
         }
+    }
+
+    /// "Random idea" on an idea: which of its parts stay, and another one or the last.
+    #[inline(never)] // its own frame: drawing is deep in the stack
+    fn draw_idea_box(&mut self, canvas: &mut Canvas) {
+        // Nothing behind the box can be tapped.
+        self.area_count = 0;
+        canvas.dim(Rect::new(0, 0, WIDTH as i32, BOTTOM));
+        draw_popup(canvas, Rect::new(240, 80, 800, 300), 12);
+        let at = Rect::new(268, 100, 744, 44);
+        canvas.text(at, "Random idea", Face::B31, TEXT, Align::Left);
+        let at = Rect::new(268, 152, 744, 30);
+        let line = "Tap the parts to keep.";
+        canvas.text(at, line, Face::S22, DIM, Align::Left);
+        for (n, name) in ["Drums", "Bass", "Chords", "Lead"].into_iter().enumerate() {
+            let rect = Rect::new(268 + n as i32 * 189, 194, 177, 72);
+            let kept = self.keep & 1 << n != 0;
+            let style = Style::on(kept, Style::Plain);
+            let label = if kept {
+                text(format_args!("Keep {name}"))
+            } else {
+                text(format_args!("{name}"))
+            };
+            let tap = Tap::KeepPart(n as u8);
+            self.push_button(canvas, rect, (label.as_str(), Face::S22), style, tap);
+        }
+        let new = Rect::new(268, 290, 240, 60);
+        let label = ("New idea", Face::S22);
+        self.push_button(canvas, new, label, Style::Main, Tap::NewIdea);
+        if self.idea_back {
+            let back = Rect::new(520, 290, 240, 60);
+            let label = ("Last one", Face::S22);
+            self.push_button(canvas, back, label, Style::Plain, Tap::LastIdea);
+        }
+        let cancel = Rect::new(772, 290, 240, 60);
+        let label = ("Cancel", Face::S22);
+        self.push_button(canvas, cancel, label, Style::Plain, Tap::Done);
     }
 
     fn draw_proj_tab(&mut self, canvas: &mut Canvas, studio: &Studio) {
@@ -349,16 +391,11 @@ impl Ui {
         (setting, color): (Setting, u16),
     ) {
         let shown = self.show(setting, studio);
-        let name = if setting == Setting::NewKey {
-            "New scale"
-        } else {
-            shown.name.as_str()
-        };
         let x = column as i32 * COLUMN + 12;
         let y = 50 + row as i32 * 220;
         canvas.round(Rect::new(x, y, 136, 150), 6, TRACK_BED);
         let at = Rect::new(x, y + 14, 136, 24);
-        canvas.text(at, name, Face::S19, DIM, Align::Center);
+        canvas.text(at, shown.name.as_str(), Face::S19, DIM, Align::Center);
         let value = shown.value.as_str();
         let at = Rect::new(x, y + 50, 136, 50);
         canvas.text(at, value, face_for(value, 132), TEXT, Align::Center);

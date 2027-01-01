@@ -469,10 +469,8 @@ impl Session {
         watchdog::feed();
         volume.save(&mut disk, within, file, &text.bytes[..len])?;
         // The track is that preset now.
-        let mut path = Label::EMPTY;
-        let _ = write!(path, "{within}/{file}");
-        self.project.tracks[track].preset =
-            SamplePath::new(path.as_str()).unwrap_or(SamplePath::EMPTY);
+        // Left empty if it is too long to keep.
+        self.project.tracks[track].preset.set(&[within, "/", file]);
         let _ = write!(say, "# groove ok: saved {within}/{file}, {len} bytes\r\n");
 
         // Read the folder again, and highlight what was saved.

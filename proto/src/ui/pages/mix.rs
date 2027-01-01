@@ -193,13 +193,14 @@ impl Ui {
             meter(canvas, set, f32::from(level) / 100.0, color);
             // The same handle as on a track's volume, to be dragged.
             let cap = top + high - high * i32::from(level.min(100)) / 100;
-            canvas.round(Rect::new(set.x - 18, cap - 3, 60, 7), 3, WHITE);
+            // Centred on the bar, which is 36 wide.
+            canvas.round(Rect::new(set.x - 12, cap - 3, 60, 7), 3, WHITE);
             let number = match heard {
                 REVERB_METER => 0,
                 DELAY_METER => 1,
                 _ => 2,
             };
-            let finger = Rect::new(set.x - 42, top - 2, 84, high + 4);
+            let finger = Rect::new(set.x - 24, top - 2, 84, high + 4);
             self.area(finger, Tap::Level(number));
             for (side, level) in [12, 32].into_iter().zip(studio.engine.level(heard)) {
                 let bar = Rect::new(x + wide / 2 + side, top, 16, high);

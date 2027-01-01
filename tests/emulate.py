@@ -3266,7 +3266,7 @@ def test_groove():
 
         # The preset browser: Inst, then on through its tabs. Into a folder, out and in
         # again, then choose the kit there and load it. Out of the top one goes nowhere.
-        for _ in range(4):
+        for _ in range(6):
             yield from press(10)
         yield from wait(0.5)
         first_row, up, load = (700, 99), (1050, 33), (1202, 33)
@@ -3325,7 +3325,7 @@ def test_groove():
 
         # "Save here" makes a preset of the track's sounds, and asks before writing over one.
         # Loading went to the sound's first tab, so on through them again.
-        for _ in range(4):
+        for _ in range(6):
             yield from press(10)
         yield from wait(1.0)
         save, keep_both = (894, 33), (640, 276)
@@ -3368,7 +3368,8 @@ def test_idea():
     Another takes its place without a question, as long as nothing was done to it."""
     disk = exfat_image.Image()
     presets = disk.folder(disk.root, "Presets")
-    kits = disk.folder(presets, "Kits")
+    # A path past 64 letters, which was once cut off.
+    kits = disk.folder(presets, "Kits of every sort that someone has collected over the years")
     disk.file(disk.root, "Kick.wav", wave_file([9000] * 4000))
     disk.file(disk.root, "Tone C3.wav", wave_file([6000, -6000] * 12000))
     kit = {
@@ -3415,9 +3416,21 @@ def test_idea():
         yield from answer("groove 10", b"# sound started")
         yield from answer("press proj", b"# press ok")
         yield from wait(0.5)
-        for _ in range(2):
-            text = yield from answer("tap 882 167", b"# groove ok: an idea")
+        text = yield from answer("tap 882 167", b"# groove ok: an idea")
+        assert "track 4 has 1 sounds" in text, text
+        yield from wait(1.0)
+        # On an idea the button opens a box: keep the drums for another one, which then
+        # loads the other three, and go back to the one before.
+        keep_drums, another, last = "tap 356 230", "tap 388 320", "tap 640 320"
+        for spots, loaded in (([another], True), ([keep_drums, another], False), ([last], False)):
+            yield from answer("tap 882 167", b"# tap ok")
+            yield from wait(0.5)
+            for spot in spots[:-1]:
+                yield from answer(spot, b"# tap ok")
+                yield from wait(0.5)
+            text = yield from answer(spots[-1], b"# groove ok: an idea")
             assert "track 4 has 1 sounds" in text, text
+            assert ("track 1 has" in text) == loaded or spots == [last], text
             yield from wait(1.0)
         start = len(b.audio_chip.heard)
         yield from answer("press play", b"# press ok")

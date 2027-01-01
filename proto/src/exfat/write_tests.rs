@@ -261,12 +261,12 @@ fn a_marked_card_is_left_alone() {
 #[test]
 fn bad_names() {
     let mut disk = card("names", 8, "4K");
-    let long = "x".repeat(65);
+    let long = "x".repeat(SAVE_NAME_MAX + 1);
     for name in ["", "a/b", "a:b", "ä", "end.", " start", long.as_str()] {
         assert!(save(&mut disk, "/", name, b"y").is_err(), "{name:?}");
     }
     assert_eq!(disk.writes, 0);
-    save(&mut disk, "/", &long[..64], b"y").unwrap();
+    save(&mut disk, "/", &long[..SAVE_NAME_MAX], b"y").unwrap();
     fsck(&disk, "names");
 }
 
@@ -760,6 +760,17 @@ fn presets_are_browsed() {
         .collect();
     assert_eq!(names, ["Old", "Kit 2", "Kit 10", "Loose"]);
     assert_eq!((shelf.beside_count, shelf.here), (2, 1));
+
+    // To a folder next to it: those are known, and are not read again.
+    browser
+        .start_walk(PresetAsk::Beside(0), &volume, &mut disk, &mut shelf)
+        .unwrap();
+    assert_eq!((shelf.beside_count, shelf.here), (2, 0));
+    // Again before it is read: the knob has turned on.
+    browser
+        .start_walk(PresetAsk::Beside(1), &volume, &mut disk, &mut shelf)
+        .unwrap();
+    assert_eq!((shelf.beside_count, shelf.here), (2, 1));
 }
 
 /// A card without presets has nothing to browse, and that is no error.
@@ -1066,6 +1077,8 @@ fn free_clusters_are_found() {
             }
             assert_eq!(found, wanted, "{cluster}");
             let count = wanted.len() as u32;
+            let blocks = count * volume.blocks_per_cluster;
+            assert_eq!(volume.free_blocks(&mut disk), Ok(blocks), "{cluster}");
             assert_eq!(volume.has_free(&mut disk, &bitmap, count), Ok(true));
             assert_eq!(volume.has_free(&mut disk, &bitmap, count + 1), Ok(false));
         }

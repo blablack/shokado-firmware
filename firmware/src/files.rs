@@ -160,6 +160,7 @@ pub fn open_card(time: &mut Millis) -> Result<(Card, Volume), &'static str> {
 }
 
 /// What is on a card that runs already.
+#[inline(never)] // asked for in many places: one copy, for the room it takes
 pub fn mount(card: &Card, time: &mut Millis) -> Result<Volume, &'static str> {
     let mut disk = CardDisk::new(card, time);
     disk.forget();

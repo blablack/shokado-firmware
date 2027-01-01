@@ -2,7 +2,7 @@
 //! them, ready to play. The program around this finds the presets and loads them, this
 //! chooses among them and writes the music.
 
-use crate::chords::SCALES;
+use crate::chords::{ALL, SCALES};
 use crate::project::{Note, Project, SamplePath, DRUMS, FIRST_PAD, KEYS, PADS, STEP};
 use crate::wavetable::Dice;
 
@@ -36,6 +36,18 @@ fn contains(path: &str, word: &str) -> bool {
     let (path, word) = (path.as_bytes(), word.as_bytes());
     path.windows(word.len())
         .any(|part| part.eq_ignore_ascii_case(word))
+}
+
+/// All that an idea is made of. With the same presets on the card, it gives the same idea
+/// again, so this is kept to go back to (#88).
+#[derive(Debug, Clone, Copy)]
+pub struct Record {
+    /// Of the tempo, the key and the chords.
+    pub seed: u32,
+    /// Of each part's own notes.
+    pub parts: [u32; PARTS],
+    /// The preset of each part. Empty: the part has none.
+    pub paths: [SamplePath; PARTS],
 }
 
 /// The preset chosen for each part, among those offered so far.
@@ -160,9 +172,10 @@ fn drums(project: &mut Project, dice: &mut Dice) {
     }
 }
 
-/// Four bars, a chord in each: the bass under them in a rhythm of its own.
-fn bass_and_chords(project: &mut Project, dice: &mut Dice, found: [bool; 2]) -> [usize; 4] {
-    let bars = PROGRESSIONS[dice.roll(0, PROGRESSIONS.len() as u32 - 1) as usize];
+/// Four bars, a chord in each: the bass under them in a rhythm of its own. `song` chooses
+/// the chords and `dice` the bass, so that either part can be written again by itself.
+fn bass_and_chords(project: &mut Project, song: &mut Dice, dice: &mut Dice, found: [bool; 2]) {
+    let bars = PROGRESSIONS[song.roll(0, PROGRESSIONS.len() as u32 - 1) as usize];
     let (root, scale) = (project.root, project.scale);
     let (hits, turn) = (dice.roll(3, 7), dice.roll(0, 3) * 4);
     let fifth = dice.roll(3, 6);
@@ -185,7 +198,6 @@ fn bass_and_chords(project: &mut Project, dice: &mut Dice, found: [bool; 2]) -> 
             }
         }
     }
-    bars
 }
 
 /// A melody of another length than the rest, so that they drift against each other.
@@ -209,36 +221,48 @@ fn lead(project: &mut Project, dice: &mut Dice) {
     project.tracks[3].patterns[0].steps = steps as u16;
 }
 
-/// Write the music for the parts that have their sounds: tempo, key, patterns, levels and
-/// sends. The project is otherwise empty.
-pub fn compose(project: &mut Project, dice: &mut Dice, found: [bool; PARTS]) {
-    project.tempo = dice.roll(78, 132) as u16 * 10;
-    project.swing = if dice.roll(1, 3) == 1 {
-        dice.roll(54, 62) as u8
-    } else {
-        50
-    };
-    project.root = dice.roll(0, 11) as u8;
-    // Not "All", in which anything goes.
-    project.scale = dice.roll(0, SCALES.len() as u32 - 2) as u8;
+/// Write the music for these parts, which have their sounds: patterns, levels and sends,
+/// in place of what their tracks had. `fresh`: the tempo and the key too, as the project
+/// has nothing else in it.
+pub fn compose(project: &mut Project, record: &Record, write: [bool; PARTS], fresh: bool) {
+    // The chords have dice of their own: they stay the same when tempo and key do.
+    let mut song = Dice::new(record.seed);
+    if fresh {
+        project.tempo = song.roll(78, 132) as u16 * 10;
+        project.swing = if song.roll(1, 3) == 1 {
+            song.roll(54, 62) as u8
+        } else {
+            50
+        };
+        project.root = song.roll(0, 11) as u8;
+        // Only the first five, which its melodies were made for. Not "All", in which
+        // anything goes.
+        project.scale = song.roll(0, u32::from(ALL) - 1) as u8;
+    }
+    let mut song = Dice::new(!record.seed);
     let levels = [100, 85, 55, 60];
     let reverb = [0, 0, 30, 35];
-    for part in (0..PARTS).filter(|&part| found[part]) {
-        project.tracks[part].volume = levels[part];
+    let delay = [0, 0, 0, 25];
+    for part in (0..PARTS).filter(|&part| write[part]) {
+        let track = &mut project.tracks[part];
+        track.volume = levels[part];
+        track.clear_patterns();
         project.sends.reverb[part] = reverb[part];
+        project.sends.delay[part] = delay[part];
     }
-    if found[0] {
-        drums(project, dice);
+    let [drum_dice, bass_dice, _, lead_dice] = record.parts.map(Dice::new);
+    let (mut drum_dice, mut bass_dice, mut lead_dice) = (drum_dice, bass_dice, lead_dice);
+    if write[0] {
+        drums(project, &mut drum_dice);
     }
-    bass_and_chords(project, dice, [found[1], found[2]]);
+    bass_and_chords(project, &mut song, &mut bass_dice, [write[1], write[2]]);
     for part in [1, 2] {
-        if found[part] {
+        if write[part] {
             project.tracks[part].patterns[0].steps = 64;
         }
     }
-    if found[3] {
-        lead(project, dice);
-        project.sends.delay[3] = 25;
+    if write[3] {
+        lead(project, &mut lead_dice);
     }
 }
 

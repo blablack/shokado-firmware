@@ -12,7 +12,9 @@ use shokado_proto::history::History;
 use shokado_proto::project::*;
 use shokado_proto::rings;
 use shokado_proto::tables::Tables;
-use shokado_proto::ui::{Entry, Listing, PresetAsk, Studio, Trial, Ui, ENTRIES};
+use shokado_proto::ui::{
+    first_shown, Entry, Listing, PresetAsk, Studio, Trial, Ui, ENTRIES, SHOWN,
+};
 use shokado_proto::wavetable::{self, Dice};
 use shokado_proto::{instrument, kit, project_file, sample, slices, wav};
 
@@ -617,11 +619,14 @@ impl Machine {
             .iter()
             .map(|(name, entry)| (name.as_str(), *entry))
             .collect();
+        let first = first_shown(self.library.at, entries.len());
         ui.set_presets(&Listing {
             path: &shelf.path,
             beside: &beside,
             here: shelf.here,
-            entries: &entries,
+            entries: &entries[first..(first + SHOWN).min(entries.len())],
+            first,
+            count: entries.len(),
             at: self.library.at,
             tries: true,
         });
@@ -665,11 +670,14 @@ impl Machine {
             .iter()
             .map(|name| (name.rsplit('/').next().unwrap_or(name), Entry::Sample))
             .collect();
+        let first = first_shown(self.library.at, entries.len());
         ui.set_presets(&Listing {
             path: "Card",
             beside: &["Card"],
             here: 0,
-            entries: &entries,
+            entries: &entries[first..(first + SHOWN).min(entries.len())],
+            first,
+            count: entries.len(),
             at: self.library.at,
             tries: false,
         });
@@ -705,6 +713,9 @@ impl Machine {
         let track = ui.track();
         match ask {
             PresetAsk::Highlight(entry) if ui.picks_samples() => self.library.at = entry,
+            PresetAsk::Load if ui.picks_folder() => {
+                return Some("A folder is only loaded on the bento".to_string());
+            }
             PresetAsk::Load | PresetAsk::Replace | PresetAsk::KeepBoth if ui.picks_samples() => {
                 return self.load_single(ui, ask == PresetAsk::KeepBoth);
             }

@@ -93,7 +93,8 @@ pub(super) enum Setting {
     Scale,
     PadLights,
     Curve,
-    NewKey,
+    NewRoot,
+    NewScale,
     SceneWhen,
     SceneWith,
     /// Over how long it is heard.
@@ -383,12 +384,14 @@ impl Ui {
                 SETUP_TAB if self.setup_row == 0 => {
                     row(&[Brightness, Saver, ScreenOff, PadLights, Curve, Mpe])
                 }
-                SETUP_TAB => row(&[ClickLevel, CountIn, ClickOut, NotesLand, StartWith, NewKey]),
+                SETUP_TAB => row(&[
+                    ClickLevel, CountIn, ClickOut, NotesLand, StartWith, NewRoot, NewScale,
+                ]),
                 BENTO_TAB => row(&[]),
                 _ => row(&[Tempo, Swing, Root, Scale]),
             },
             View::Pads => row(&[PadPress, PadRelease]),
-            View::Resample | View::Ask(_) => row(&[]),
+            View::Resample | View::Ask(_) | View::Idea => row(&[]),
         }
     }
 
@@ -470,10 +473,9 @@ impl Ui {
             }
             Root => project.root = turned(project.root.into(), steps, 1, 0, 11) as u8,
             Scale => {
-                let most = SCALES.len() as i32 - 1;
-                project.scale = turned(project.scale.into(), steps, 1, 0, most) as u8;
+                project.scale = scale::scale_turned(project.scale, steps, false);
             }
-            NewKey | PadLights | Curve => self.turn_choice(setting, steps),
+            NewRoot | NewScale | PadLights | Curve => self.turn_choice(setting, steps),
             ClickLevel | CountIn | ClickOut => self.turn_click(setting, steps),
             Saver | ScreenOff | Mpe | NotesLand | StartWith => self.turn_setup(setting, steps),
             Choice => self.pick_project(steps as isize),
@@ -601,7 +603,13 @@ impl Ui {
     fn turn_choice(&mut self, setting: Setting, steps: i32) {
         let extras = &mut self.extras;
         let (value, by, most) = match setting {
-            Setting::NewKey => (&mut extras.new_key, 1, scale::KEYS_RANDOM.into()),
+            Setting::NewRoot => (&mut extras.new_root, 1, scale::ROOT_RANDOM.into()),
+            Setting::NewScale => {
+                let before = extras.new_scale;
+                extras.new_scale = scale::scale_turned(before, steps, true);
+                self.system_changed |= extras.new_scale != before;
+                return;
+            }
             Setting::PadLights => (&mut extras.pad_lights, 5, 100),
             _ => (&mut extras.curve, 1, bento::CURVES.len() as i32 - 1),
         };
@@ -919,8 +927,8 @@ impl Ui {
             Brightness => percent("Screen", self.extras.brightness),
             Output(_) | Return(_) | Shimmer | SceneWhen | SceneWith | SceneOver | SceneKeeps(_)
             | Root | Scale | ClickLevel | CountIn | ClickOut | Saver | ScreenOff | Mpe
-            | NotesLand | StartWith | NewKey | PadLights | PadPress | PadRelease | Curve
-            | Choice | Folder | InFolder => self.show_other(setting, project),
+            | NotesLand | StartWith | NewRoot | NewScale | PadLights | PadPress | PadRelease
+            | Curve | Choice | Folder | InFolder => self.show_other(setting, project),
             ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
                 self.show_play(setting, project)
             }
@@ -1188,7 +1196,7 @@ impl Ui {
                 (
                     "Scale",
                     text(format_args!("{name}")),
-                    project.scale.saturating_mul(20),
+                    (scale::scale_place(project.scale) * 100 / (SCALES.len() - 1)) as u8,
                 )
             }
             _ => self.show_choice(setting),
@@ -1198,14 +1206,16 @@ impl Ui {
     fn show_choice(&self, setting: Setting) -> (&'static str, Text, u8) {
         let extras = &self.extras;
         match setting {
-            Setting::NewKey => {
-                let name = scale::key_name(extras.new_key);
-                (
-                    "New key",
-                    name,
-                    extras.new_key.saturating_mul(100 / scale::KEYS_RANDOM),
-                )
-            }
+            Setting::NewRoot => (
+                "New key",
+                scale::root_name(extras.new_root),
+                extras.new_root.saturating_mul(100 / scale::ROOT_RANDOM),
+            ),
+            Setting::NewScale => (
+                "New mode",
+                scale::mode_name(extras.new_scale),
+                (scale::scale_place(extras.new_scale) * 100 / SCALES.len()) as u8,
+            ),
             Setting::PadLights => percent("Pad lights", extras.pad_lights),
             Setting::ClickLevel => percent("Click volume", extras.click.level),
             Setting::CountIn => {

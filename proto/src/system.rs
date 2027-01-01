@@ -1,6 +1,6 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
 //! `{"pads": [[down, let go], ...], "brightness": n, "pad_lights": n, "velocity": n, "click": [level or 0 if off, count-in bars, output],
-//! "click_level": n, "key": n,
+//! "click_level": n, "root": n, "scale": n,
 //! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n, "mpe": n,
 //! "battery": [capacity, drawn, mV], "last": "name"}`, one
 //! pair of pads for each of the 16 pads.
@@ -11,7 +11,7 @@ use crate::click;
 use crate::gauge;
 use crate::ui::bento;
 use crate::ui::saver;
-use crate::ui::scale::KEYS_RANDOM;
+use crate::ui::scale::{from_old_choice, ROOT_RANDOM, SCALE_RANDOM};
 use crate::ui::Text;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,8 +23,9 @@ pub struct Settings {
     /// The velocity curve, one of [`bento::CURVES`] (#185).
     pub curve: u8,
     pub click: click::Settings,
-    /// The key of new projects, a choice of [`crate::ui::scale::new_key`].
-    pub key: u8,
+    /// The key and mode of new projects, choices of [`crate::ui::scale::new_key`].
+    pub root: u8,
+    pub scale: u8,
     /// Loudness in percent: the headphones', then Out 1 to 3 (#128).
     pub volumes: [u8; 4],
     /// What the groovebox opens with: [`START_EMPTY`], [`START_LAST`] or
@@ -94,7 +95,8 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
     writeln!(to, "  \"velocity\": {},", settings.curve)?;
     writeln!(to, "  \"click\": [{level}, {count_in}, {output}],")?;
     writeln!(to, "  \"click_level\": {},", click.level)?;
-    writeln!(to, "  \"key\": {},", settings.key)?;
+    writeln!(to, "  \"root\": {},", settings.root)?;
+    writeln!(to, "  \"scale\": {},", settings.scale)?;
     let [master, first, second, third] = settings.volumes;
     writeln!(to, "  \"volumes\": [{master}, {first}, {second}, {third}],")?;
     writeln!(to, "  \"as_played\": {},", u8::from(settings.as_played))?;
@@ -121,6 +123,21 @@ fn numbers(text: &str) -> impl Iterator<Item = Result<u16, &'static str>> + '_ {
         .map(|digits| digits.parse::<u16>().map_err(|_| BAD))
 }
 
+/// The key and mode of new projects. A file from before has one `"key"` for both, or
+/// nothing, which is the first choice.
+fn read_key(text: &str) -> Result<(u8, u8), &'static str> {
+    let number = |name| match text.split_once(name) {
+        Some((_, value)) => numbers(value).next().ok_or(BAD)?.map(Some),
+        None => Ok(None),
+    };
+    let (root, scale) = match (number("\"root\"")?, number("\"scale\"")?) {
+        (None, None) => return Ok(from_old_choice(number("\"key\"")?.unwrap_or(0))),
+        (root, scale) => (root.unwrap_or(0), scale.unwrap_or(0)),
+    };
+    let most = |value, most: u8| u8::try_from(value).map_or(most, |value| value.min(most));
+    Ok((most(root, ROOT_RANDOM), most(scale, SCALE_RANDOM)))
+}
+
 /// The 16 pairs after `"pads"`, and the three numbers after `"click"`, which a file from
 /// before the metronome doesn't have. Spaces and line ends don't matter.
 pub fn read(text: &str) -> Result<Settings, &'static str> {
@@ -145,12 +162,7 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         let level = numbers(value).next().ok_or(BAD)??.min(100) as u8;
         click.level = level.max(click::QUIETEST);
     }
-    // A file from before doesn't have it, which is the first choice.
-    let key = match text.split_once("\"key\"") {
-        Some((_, value)) => numbers(value).next().ok_or(BAD)??,
-        None => 0,
-    };
-    let key = u8::try_from(key).unwrap_or(0).min(KEYS_RANDOM);
+    let (root, scale) = read_key(text)?;
     // A file from before has them all full.
     let mut volumes = [100; 4];
     if let Some((_, list)) = text.split_once("\"volumes\"") {
@@ -200,7 +212,8 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         pad_lights,
         curve,
         click,
-        key,
+        root,
+        scale,
         volumes,
         start: u8::try_from(start).map_or(START_LAST, |start| start.min(START_TEMPLATE)),
         as_played,
@@ -232,7 +245,8 @@ mod tests {
             pad_lights: 0,
             curve: 3,
             click: click::Settings::new(60, 2, 3),
-            key: 17,
+            root: 3,
+            scale: 2,
             volumes: [80, 100, 0, 46],
             start: START_TEMPLATE,
             as_played: true,
@@ -257,7 +271,10 @@ mod tests {
         // A file from before the metronome.
         let (old, _) = text.split_once("\"click\"").unwrap();
         let old = read(old).unwrap();
-        assert_eq!((old.click, old.key), (click::Settings::DEFAULT, 0));
+        assert_eq!(
+            (old.click, old.root, old.scale),
+            (click::Settings::DEFAULT, 0, 0)
+        );
         assert_eq!((old.brightness, old.pad_lights, old.curve), (100, 0, 3));
         let older = usual();
         assert_eq!(

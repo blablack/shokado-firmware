@@ -130,14 +130,6 @@
       "x": 1360,
       "y": 2880
     },
-    "PresetMenu.dc.html": {
-      "h": 800,
-      "is_interactive": true,
-      "title": "Presets: menu",
-      "w": 1280,
-      "x": 1360,
-      "y": 6000
-    },
     "PresetSave.dc.html": {
       "h": 800,
       "is_interactive": true,
@@ -176,6 +168,14 @@
       "title": "Proj: Song",
       "w": 1280,
       "x": 0,
+      "y": 8000
+    },
+    "ProjIdea.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Proj: Random idea",
+      "w": 1280,
+      "x": -1360,
       "y": 8000
     },
     "ProjAsk.dc.html": {
@@ -543,10 +543,10 @@
     "GranularKnobs.dc.html",
     "Resonator.dc.html",
     "Presets.dc.html",
-    "PresetMenu.dc.html",
     "PresetSave.dc.html",
     "PresetsKnobs.dc.html",
     "Proj.dc.html",
+    "ProjIdea.dc.html",
     "ProjMenu.dc.html",
     "ProjLoad.dc.html",
     "ProjAsk.dc.html",

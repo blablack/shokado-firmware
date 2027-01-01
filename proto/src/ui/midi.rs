@@ -173,7 +173,7 @@ impl Ui {
 
     /// The movements of a note that was taken off the chosen pattern go with it.
     pub(super) fn drop_stray_moves(&mut self, studio: &mut Studio) {
-        if self.page != Page::Seq || self.lane_row > 0 {
+        if self.page != Page::Seq || self.on_lanes() {
             return;
         }
         let number = studio.engine.pattern(self.track);

@@ -27,6 +27,36 @@ fn each_part_gets_a_preset_that_suits_it() {
     assert!(!Picks::NONE.found(0));
 }
 
+fn record(seed: u32) -> Record {
+    Record {
+        seed,
+        parts: [1, 2, 3, 4].map(|part| seed * 7 + part),
+        paths: [SamplePath::EMPTY; PARTS],
+    }
+}
+
+#[test]
+fn parts_that_are_kept_stay_and_an_idea_comes_back_the_same() {
+    let mut project = crate::project::boxed();
+    project.clear();
+    let notes =
+        |project: &Project| [1, 2, 3].map(|part| project.tracks[part].patterns[0].notes().to_vec());
+    let first = record(5);
+    compose(&mut project, &first, [false, true, true, true], true);
+    let (before, tempo) = (notes(&project), project.tempo);
+    // Only the lead is written again.
+    let mut second = first;
+    second.parts[3] += 100;
+    compose(&mut project, &second, [false, false, false, true], false);
+    let after = notes(&project);
+    assert_eq!(after[..2], before[..2]);
+    assert_ne!(after[2], before[2]);
+    assert_eq!(project.tempo, tempo);
+    // And back.
+    compose(&mut project, &first, [false, false, false, true], false);
+    assert_eq!(notes(&project), before);
+}
+
 #[test]
 fn hits_are_spread_evenly() {
     let hits = |of| {
@@ -51,7 +81,7 @@ fn ideas_are_in_their_key_and_differ() {
         project.samples[0] = path("/Kits/A/Hat.wav");
         project.samples[1] = path("/Kits/A/Kick 1.wav");
         project.samples[2] = path("/Kits/A/Snare.wav");
-        compose(&mut project, &mut Dice::new(seed), [true; PARTS]);
+        compose(&mut project, &record(seed), [true; PARTS], true);
         tempos.push(project.tempo);
         // The snare is on the second and fourth beat, whichever pad it is on.
         let notes = project.tracks[0].patterns[0].notes();

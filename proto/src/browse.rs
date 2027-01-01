@@ -6,7 +6,7 @@ use core::cmp::Ordering;
 
 use crate::exfat::{Disk, Entry as File, Error, Folder, Name, Volume, NOT_FOUND};
 use crate::project::{SamplePath, DRUMS, GRANULAR, SAMPLER, SAMPLE_PATH, WAVETABLE};
-use crate::ui::{Entry, Listing, PresetAsk, Ui, BESIDE, ENTRIES};
+use crate::ui::{first_shown, Entry, Listing, PresetAsk, Ui, BESIDE, ENTRIES, SHOWN};
 use crate::{kit, preset};
 
 /// Where all presets are. The browser never leaves it, and nothing reads or writes a preset
@@ -37,6 +37,10 @@ pub struct Shelf {
     pub here: usize,
     /// There is more in the folder than is kept.
     pub more: bool,
+    /// The folder that we came up out of, to be highlighted.
+    from: SamplePath,
+    /// Where the browser is going, while that is put together.
+    next: SamplePath,
     name: Name,
     within: Name,
 }
@@ -47,8 +51,6 @@ struct Reading {
     /// Where we are: in the parent for the folders next to it, then in the folder.
     at: Folder,
     beside: bool,
-    /// The folder that we came up out of, to be highlighted.
-    from: SamplePath,
 }
 
 /// Where in the card's folders the browser is.
@@ -132,18 +134,20 @@ impl Browser {
         disk: &mut impl Disk,
         shelf: &mut Shelf,
     ) -> Result<(), Error> {
-        let mut from = SamplePath::EMPTY;
+        shelf.from.set(&[]);
         match ask {
             PresetAsk::Show if !self.opened => {
-                self.folder = SamplePath::new(self.top()).unwrap_or(SamplePath::EMPTY);
+                let top = self.top();
+                self.folder.set(&[top]);
                 self.opened = true;
             }
             PresetAsk::Show => {}
             PresetAsk::Up if self.folder.as_str().eq_ignore_ascii_case(self.top()) => return Ok(()),
             PresetAsk::Up => {
                 let (parent, name) = split(self.folder.as_str());
-                from = join(&[name]).unwrap_or(SamplePath::EMPTY);
-                self.folder = join(&[parent]).unwrap_or(SamplePath::EMPTY);
+                shelf.from.set(&[name]);
+                shelf.next.set(&[parent]);
+                self.folder = shelf.next;
                 self.at = 0;
             }
             PresetAsk::Into(n) => {
@@ -151,8 +155,11 @@ impl Browser {
                 let Some(entry) = entry.filter(|entry| entry.kind == Entry::Folder) else {
                     return Ok(());
                 };
-                let folder = join(&[self.folder.as_str(), "/", entry.name.as_str()]);
-                self.folder = folder.ok_or("that path is too long")?;
+                let parts = [self.folder.as_str(), "/", entry.name.as_str()];
+                if !shelf.next.set(&parts) {
+                    return Err("that path is too long");
+                }
+                self.folder = shelf.next;
                 self.at = 0;
             }
             PresetAsk::Beside(n) => {
@@ -162,23 +169,27 @@ impl Browser {
                 else {
                     return Ok(());
                 };
-                let folder = join(&[parent, "/", next.as_str()]);
-                self.folder = folder.ok_or("that path is too long")?;
+                if !shelf.next.set(&[parent, "/", next.as_str()]) {
+                    return Err("that path is too long");
+                }
+                self.folder = shelf.next;
                 self.at = 0;
             }
             _ => return Ok(()),
         }
+        // The folders next to the new one are the same, so they aren't read again.
+        let keep = matches!(ask, PresetAsk::Beside(_));
         self.reading = None;
-        let mut begun = shelf.begin(volume, disk, self.folder.as_str(), self.samples);
+        let mut begun = shelf.begin(volume, disk, self.folder.as_str(), self.samples, keep);
         if matches!(begun, Err(NOT_FOUND)) {
             // Another card, or the folder is gone.
-            let top = SamplePath::new(self.top()).unwrap_or(SamplePath::EMPTY);
-            (self.folder, self.at) = (top, 0);
-            begun = shelf.begin(volume, disk, self.top(), self.samples);
+            let top = self.top();
+            self.folder.set(&[top]);
+            self.at = 0;
+            begun = shelf.begin(volume, disk, self.top(), self.samples, false);
         }
         match begun {
-            Ok(mut reading) => {
-                reading.from = from;
+            Ok(reading) => {
                 self.reading = Some(reading);
                 Ok(())
             }
@@ -215,7 +226,7 @@ impl Browser {
             self.reading = Some(reading);
             return Ok(false);
         }
-        let from = reading.from;
+        let from = &shelf.from;
         if !from.as_str().is_empty() {
             let came = |entry: &Item| entry.name.as_str() == from.as_str();
             self.at = shelf.entries[..shelf.count]
@@ -251,6 +262,11 @@ impl Browser {
         }
     }
 
+    /// Are all the folders next to the open one known?
+    fn siblings_known(&self) -> bool {
+        !matches!(self.reading, Some(Reading { beside: true, .. }))
+    }
+
     /// Give the screens what was read. `tries`: the pads play the highlighted entry.
     pub fn show(&self, shelf: &Shelf, tries: bool, ui: &mut Ui) {
         let path = self.folder.as_str().trim_start_matches('/');
@@ -260,23 +276,30 @@ impl Browser {
         for (to, from) in beside.iter_mut().zip(&shelf.beside) {
             *to = from.as_str();
         }
-        let mut entries = [("", Entry::Folder); ENTRIES];
-        // Nothing of a folder is shown until it is read and sorted.
-        let count = if self.reading() { 0 } else { shelf.count };
-        for (to, from) in entries.iter_mut().zip(&shelf.entries) {
+        let path = if path.is_empty() { "Card" } else { path };
+        // Nothing of a folder is shown until it is read and sorted: what was there stays.
+        if self.reading() {
+            let beside = &beside[..shelf.beside_count];
+            let known = self.siblings_known().then_some((beside, shelf.here));
+            ui.set_reading(path, known);
+            return;
+        }
+        let mut entries = [("", Entry::Folder); SHOWN];
+        let count = shelf.count;
+        let first = first_shown(self.at, count);
+        for (to, from) in entries.iter_mut().zip(&shelf.entries[first..count]) {
             *to = (from.name.as_str(), from.kind);
         }
         ui.set_presets(&Listing {
-            path: if path.is_empty() { "Card" } else { path },
+            path,
             beside: &beside[..shelf.beside_count],
             here: shelf.here,
-            entries: &entries[..count],
+            entries: &entries[..(count - first).min(SHOWN)],
+            first,
+            count,
             at: self.at,
             tries,
         });
-        if self.reading() {
-            ui.set_reading();
-        }
     }
 }
 
@@ -288,23 +311,26 @@ impl Shelf {
         disk: &mut impl Disk,
         path: &str,
         samples: bool,
+        keep_beside: bool,
     ) -> Result<Reading, Error> {
-        (self.count, self.beside_count, self.here, self.more) = (0, 0, 0, false);
+        (self.count, self.more) = (0, false);
         let (parent, open) = split(path);
+        if keep_beside {
+            self.open_is(open);
+            let at = volume.folder_at(disk, path)?.ok_or(NOT_FOUND)?;
+            return Ok(Reading { at, beside: false });
+        }
+        (self.beside_count, self.here) = (0, 0);
         let mut at = volume.folder_at(disk, path)?.ok_or(NOT_FOUND)?;
         let beside = !is_top(path, samples);
         if beside {
             at = volume.folder_at(disk, parent)?.ok_or(NOT_FOUND)?;
         } else {
             let open = if samples { "Card" } else { open };
-            self.beside[0] = join(&[open]).unwrap_or(SamplePath::EMPTY);
+            self.beside[0].set(&[open]);
             self.beside_count = 1;
         }
-        Ok(Reading {
-            at,
-            beside,
-            from: SamplePath::EMPTY,
-        })
+        Ok(Reading { at, beside })
     }
 
     /// Read on: its presets, or its samples. True when all of it is read.
@@ -413,8 +439,7 @@ impl Shelf {
         let Some(place) = self.beside.get_mut(self.beside_count) else {
             return Ok(());
         };
-        if let Some(name) = join(&[name]) {
-            *place = name;
+        if place.set(&[name]) {
             self.beside_count += 1;
         }
         Ok(())
@@ -424,6 +449,11 @@ impl Shelf {
         crate::sort::by(&mut self.beside[..self.beside_count], |left, right| {
             kit::order(left.as_str(), right.as_str()) == Ordering::Less
         });
+        self.open_is(open);
+    }
+
+    /// Which of the folders next to each other is the open one.
+    fn open_is(&mut self, open: &str) {
         let here = self.beside[..self.beside_count]
             .iter()
             .position(|name| name.as_str().eq_ignore_ascii_case(open));

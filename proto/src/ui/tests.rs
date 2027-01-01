@@ -2,7 +2,7 @@
 
 use super::buttons::{self, FX, INST, LAUNCH, MIXER, PLAY, PROJ, SCENE, SEQ, STOP};
 use super::canvas::{self, rgb, Canvas, Rect};
-use super::presets::Listing;
+use super::presets::{first_shown, Listing, SHOWN};
 use super::saver::Screen;
 use super::*;
 use crate::controls::Controls;
@@ -330,6 +330,8 @@ fn microsd_mode_saves_first_if_asked_to() {
     for _ in 0..4 {
         setup.press(PROJ); // the fourth time: its Bento tab
     }
+    // Coming to the tab has the card's free room counted.
+    assert_eq!(setup.ui.take_request(), Some(Request::CardRoom));
     setup.tap(Tap::Menu);
     setup.tap(Tap::Card);
     assert_eq!(setup.ui.take_request(), None, "asked first");
@@ -460,9 +462,8 @@ fn a_scenes_mix_is_the_projects() {
 #[test]
 fn presets_are_browsed_by_folder() {
     let mut setup = Setup::new();
-    for _ in 0..4 {
-        setup.press(INST);
-    }
+    setup.press(INST);
+    setup.tap(Tap::Tab(PRESETS_TAB as u8));
     setup.ui.set_presets(&Listing {
         tries: true,
         path: "Presets / Bass",
@@ -473,6 +474,8 @@ fn presets_are_browsed_by_folder() {
             ("Sub", Entry::Multisample),
             ("Pluck", Entry::Kit),
         ],
+        first: 0,
+        count: 3,
         at: 0,
     });
     assert_eq!(setup.ui.audition(), None, "a folder can't be played");
@@ -501,6 +504,70 @@ fn presets_are_browsed_by_folder() {
 }
 
 #[test]
+fn a_long_folder_is_held_around_the_highlight() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Tab(PRESETS_TAB as u8));
+    let first = first_shown(300, ENTRIES);
+    setup.ui.set_presets(&Listing {
+        tries: true,
+        path: "Presets",
+        beside: &["Presets"],
+        here: 0,
+        entries: &[("Loop", Entry::Kit); SHOWN],
+        first,
+        count: ENTRIES,
+        at: 300,
+    });
+    assert_eq!(setup.ui.audition(), Some((0, 300)));
+    assert!(setup.ui.holds_entries(300));
+    assert!(!setup.ui.holds_entries(0), "it has to be given again");
+    assert!(!setup.ui.holds_entries(ENTRIES - 1));
+    setup.draw();
+    assert_eq!(first_shown(0, ENTRIES), 0);
+    assert_eq!(first_shown(ENTRIES - 1, ENTRIES), ENTRIES - SHOWN);
+    assert_eq!(first_shown(2, 3), 0);
+}
+
+#[test]
+fn the_list_stays_while_the_next_folder_is_read() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Tab(PRESETS_TAB as u8));
+    // It asks for the folder as it comes up, before anything is listed.
+    setup.ui.take_request();
+    let beside = ["Bass", "Keys", "Pads"];
+    setup.ui.set_presets(&Listing {
+        tries: true,
+        path: "Presets / Bass",
+        beside: &beside,
+        here: 0,
+        entries: &[("Sub", Entry::Multisample)],
+        first: 0,
+        count: 1,
+        at: 0,
+    });
+    for knob_at in [1, 2] {
+        setup.turn(0, 1);
+        assert_eq!(
+            setup.ui.take_request(),
+            Some(Request::Preset(PresetAsk::Beside(knob_at)))
+        );
+        // The program hasn't read it yet.
+        setup
+            .ui
+            .set_reading("Presets / Keys", Some((&beside, knob_at)));
+        assert_eq!(
+            setup.ui.audition(),
+            None,
+            "what is listed is the last one's"
+        );
+        setup.tap(Tap::Entry(0));
+        assert_eq!(setup.ui.take_request(), None);
+    }
+}
+
+#[test]
 fn a_single_sample_is_picked_in_the_browser() {
     let mut setup = Setup::new();
     setup.project.tracks[0].slots[10].sample = 0;
@@ -519,6 +586,8 @@ fn a_single_sample_is_picked_in_the_browser() {
         beside: &["Card"],
         here: 0,
         entries: &[("Kits", Entry::Folder), ("Kick.wav", Entry::Sample)],
+        first: 0,
+        count: 2,
         at: 1,
     });
     assert_eq!(setup.ui.audition(), Some((0, 1)));
@@ -907,11 +976,15 @@ fn a_knob_on_setup_leaves_the_project_alone() {
     }
     setup.press(buttons::DOWN);
     setup.turn(5, 1);
-    assert_eq!(setup.ui.extras.new_key, 2);
-    assert_eq!(setup.project.scale, 0);
+    setup.turn(6, 1);
+    assert_eq!(
+        (setup.ui.extras.new_root, setup.ui.extras.new_scale),
+        (2, 2)
+    );
+    assert_eq!((setup.project.root, setup.project.scale), (0, 0));
     setup.press(PROJ);
     setup.turn(5, 1);
-    assert_eq!(setup.ui.extras.new_key, 2);
+    assert_eq!(setup.ui.extras.new_root, 2);
 }
 
 #[test]
@@ -1114,7 +1187,7 @@ fn a_multisample_has_chords_and_an_arpeggiator() {
     assert_eq!(setup.project.tracks[0].play.gate, 70);
     assert!(!setup.ui.drawer_open());
     setup.press(INST);
-    assert_eq!(setup.ui.tab(), PRESETS_TAB);
+    assert_eq!(setup.ui.tab(), MOD_TAB);
 }
 
 #[test]
@@ -1617,9 +1690,8 @@ fn the_effects_names_have_all_their_letters() {
 #[test]
 fn cancel_closes_the_question_about_a_taken_preset_name() {
     let mut setup = Setup::new();
-    for _ in 0..4 {
-        setup.press(INST);
-    }
+    setup.press(INST);
+    setup.tap(Tap::Tab(PRESETS_TAB as u8));
     setup.ui.preset_taken("Track 1 sound");
     // Coming to the browser asked for its folder.
     setup.ui.take_request();
@@ -2206,8 +2278,10 @@ fn the_chance_knob_goes_on_to_the_times_round_and_a_fill_is_asked_for() {
 fn the_glitch_tab_changes_the_selected_note() {
     let mut setup = two_notes_to_select();
     setup.tap(Tap::Select);
+    // Seq goes from the notes to Automation, and from there to Glitch.
     setup.press(SEQ);
-    assert_eq!(setup.ui.tabs[Page::Seq as usize], 1);
+    setup.press(SEQ);
+    assert_eq!(usize::from(setup.ui.tabs[Page::Seq as usize]), GLITCH_TAB);
     setup.tap(Tap::Grid);
     setup.ui.note = Some((0, FIRST_PAD));
     // The first turn only shows what the knobs do.
@@ -2314,8 +2388,7 @@ fn a_knob_turned_while_recording_goes_into_a_lane() {
 fn seq_shows_a_lane_and_a_finger_draws_what_it_is_given_to_change() {
     let mut setup = Setup::new();
     setup.press(SEQ);
-    setup.tap(Tap::Menu);
-    setup.tap(Tap::SeqView);
+    setup.tap(Tap::Tab(AUTOMATION_TAB as u8));
     // A lane with nothing to change asks first, and draws nothing.
     setup.tap(Tap::Lane(0));
     assert_eq!(setup.project.tracks[0].patterns[0].lanes[0][8], 0);
@@ -2697,9 +2770,10 @@ fn a_second_finger_puts_back_the_note_the_first_moved_but_resting_does_not() {
 #[test]
 fn a_second_finger_undoes_what_the_first_drew_in_the_lane_view() {
     let mut setup = two_notes_to_select();
+    // Out of selecting again, to the Automation tab.
+    // Out of selecting, to the Automation tab.
     setup.tap(Tap::Select);
-    setup.tap(Tap::Menu);
-    setup.tap(Tap::SeqView);
+    setup.tap(Tap::Tab(AUTOMATION_TAB as u8));
     setup.tap(Tap::LaneRow(2));
     // A tap goes by what was last drawn.
     setup.draw();
@@ -2758,4 +2832,68 @@ fn the_fill_effect_is_chosen_from_the_menus() {
     setup.tap(Tap::Question(Question::FillEffect));
     setup.tap(Tap::Choose(crate::fill::KILL));
     assert_eq!(setup.project.sends.fill[TRACKS], crate::fill::KILL);
+}
+
+#[test]
+fn load_folder_and_a_table_open_the_samples() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].kind = KEYS;
+    setup.press(INST);
+    setup.tap(Tap::LoadFolder);
+    assert!(setup.ui.picks_folder());
+    setup.ui.take_request();
+    setup.tap(Tap::Ask(PresetAsk::Load));
+    // Still a folder when the program gets to it.
+    assert_eq!(
+        setup.ui.take_request(),
+        Some(Request::Preset(PresetAsk::Load))
+    );
+    assert!(setup.ui.picks_folder());
+
+    let mut setup = Setup::new();
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.own) = (WAVETABLE, crate::instrument::usual(WAVETABLE));
+    track.slots.fill(Slot::EMPTY);
+    setup.press(INST);
+    setup.tap(Tap::LoadTable(1));
+    assert!(setup.ui.picks_samples() && !setup.ui.picks_folder());
+    assert_eq!(setup.ui.sample_target(), 1);
+}
+
+#[test]
+fn parts_of_an_idea_are_kept_and_the_last_one_comes_back() {
+    let mut setup = Setup::new();
+    setup.ui.set_project("", false);
+    setup.press(PROJ);
+    setup.tap(Tap::Idea);
+    assert_eq!(setup.ui.take_request(), Some(Request::Idea(0)));
+    // As the program does it, and then something is changed.
+    setup.ui.idea_made(false);
+    setup.ui.set_idea(false);
+    setup.ui.set_project("", true);
+    setup.tap(Tap::Idea);
+    setup.tap(Tap::KeepPart(0));
+    setup.tap(Tap::KeepPart(2));
+    // With parts kept nothing is asked, and there is nothing to go back to yet.
+    setup.tap(Tap::NewIdea);
+    assert_eq!(setup.ui.take_request(), Some(Request::Idea(0b101)));
+    setup.ui.idea_made(true);
+    setup.ui.set_idea(true);
+    setup.tap(Tap::Idea);
+    setup.tap(Tap::LastIdea);
+    assert_eq!(setup.ui.take_request(), Some(Request::IdeaBack));
+}
+
+#[test]
+fn a_loaded_table_keeps_the_settings_of_its_oscillator() {
+    let mut project = crate::project::boxed();
+    project.clear();
+    let track = &mut project.tracks[0];
+    track.kind = WAVETABLE;
+    crate::kit::put_sample(track, 0, 1, 60, false, false).unwrap();
+    track.slots[0].tune = 700;
+    crate::kit::put_sample(track, 1, 2, 48, false, false).unwrap();
+    crate::kit::put_sample(track, 0, 3, 48, false, false).unwrap();
+    assert_eq!((track.slots[0].sample, track.slots[0].tune), (3, 700));
+    assert_eq!(track.slots[1].sample, 2);
 }

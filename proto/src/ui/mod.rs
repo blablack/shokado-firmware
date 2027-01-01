@@ -7,6 +7,7 @@ mod bar;
 pub mod bento;
 pub mod canvas;
 mod draw;
+mod effect_icons;
 pub mod faces;
 mod input;
 mod jam;
@@ -49,7 +50,7 @@ use knobs::Setting;
 pub use lights::Lit;
 use looks::Look;
 use presets::Browser;
-pub use presets::{Entry, Listing, Trial, BESIDE, ENTRIES};
+pub use presets::{first_shown, Entry, Listing, Trial, BESIDE, ENTRIES, SHOWN};
 pub use scenes::COMES_IN;
 
 pub const WIDTH: usize = 1280;
@@ -198,6 +199,7 @@ const PRESETS_TAB: usize = 3;
 const PLAY_TAB: usize = 4;
 /// The tab of Seq whose knobs glitch a note.
 const GLITCH_TAB: usize = 1;
+const AUTOMATION_TAB: usize = 2;
 /// The words for a sound's mode.
 const MODE_NAMES: [&str; 5] = ["One shot", "Gate", "Loop", "Stretch", "Repitch"];
 /// The tabs of Inst for the modulation matrix and its sources.
@@ -229,8 +231,9 @@ pub struct Extras {
     /// And of Out 1 to 3.
     pub outputs: [u8; 3],
     pub brightness: u8,
-    /// The root and scale that new projects start with, a choice of [`scale::new_key`].
-    pub new_key: u8,
+    /// The root and scale that new projects start with, choices of [`scale::new_key`].
+    pub new_root: u8,
+    pub new_scale: u8,
     /// The metronome.
     pub click: click::Settings,
     /// What the groovebox opens with, see [`crate::system`].
@@ -262,7 +265,7 @@ pub struct Extras {
     pub monitor: monitor::Monitor,
 }
 
-pub use crate::chords::SCALES;
+pub use crate::chords::{ALL, SCALES, SCALE_ORDER};
 
 /// Something only the program around the screens can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,6 +286,8 @@ pub enum Request {
     Preset(PresetAsk),
     /// Read the names of the saved projects, for the list to choose from.
     Projects,
+    /// Count the free room on the card, for [`Extras::card_free`].
+    CardRoom,
     /// Take the last change of the project back, or bring it back again.
     Undo,
     Redo,
@@ -310,8 +315,11 @@ pub enum Request {
     SaveTake,
     /// Write each track that plays as a WAV of its own (#70).
     ExportStems,
-    /// A new project with a few tracks made up (#88).
-    Idea,
+    /// A new project with a few tracks made up (#88). The bits are the parts of the idea
+    /// before that stay: drums, bass, chords and lead. 0 makes all of it new.
+    Idea(u8),
+    /// The idea before the last one.
+    IdeaBack,
     /// The next of them.
     NextStem,
 }
@@ -347,6 +355,8 @@ enum View {
     Pads,
     /// Choosing what to record of what is played.
     Resample,
+    /// Choosing which parts of the idea stay.
+    Idea,
     /// Asking about unsaved changes, before this.
     Ask(Request),
 }
@@ -401,6 +411,8 @@ enum Tap {
     LoadFolder,
     Mode,
     LoadSample,
+    /// Choose one of a wavetable's two tables from the card.
+    LoadTable(u8),
     Preset(u8),
     Grid,
     Ruler,
@@ -417,8 +429,6 @@ enum Tap {
     OverwriteScene,
     RenameScene,
     RenameTrack,
-    /// Between Seq's notes and its lanes.
-    SeqView,
     /// The chosen pattern's recorded bends and pressure go.
     ClearMoves,
     /// Every note of the pattern, from Seq's menu.
@@ -452,6 +462,11 @@ enum Tap {
     KeepFaults,
     /// Make up a new groove (#88).
     Idea,
+    /// Keep this part of the idea, or draw it again.
+    KeepPart(u8),
+    /// What the box about ideas offers.
+    NewIdea,
+    LastIdea,
     /// The send delay's ping-pong, and whether its time is a note value.
     SendPingPong,
     Loud,
@@ -512,10 +527,8 @@ enum Tap {
     /// The answer: the number of the button in the question.
     Choose(u8),
     Dismiss,
-    Entry(u8),
+    Entry(u16),
     Ask(PresetAsk),
-    /// Something in a menu that isn't designed yet.
-    Later,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -625,6 +638,7 @@ pub struct Ui {
     project_at: usize,
     /// The list of projects is on the screen, so its names have been asked for.
     projects_shown: bool,
+    bento_shown: bool,
     /// The row of Setup that the knobs turn.
     setup_row: u8,
     insert: usize,
@@ -643,7 +657,7 @@ pub struct Ui {
     pencil: Option<(usize, Option<u16>)>,
     /// The fader or knob of the Mixer that a finger is on.
     fader: Option<input::Fader>,
-    /// What Seq shows: 0 the notes, then a lane or the velocities (#145).
+    /// The lane that Seq's Automation tab shows, from 1: the two lanes, then the velocities.
     lane_row: u8,
     /// The last tap on a note: when, and which.
     last_tap: Option<(u32, u16, u8)>,
@@ -711,6 +725,11 @@ pub struct Ui {
     changed: bool,
     /// The project is a random idea that nothing was done to since it was made.
     idea: bool,
+    /// The project began as a random idea, so parts of it can be kept for the next one,
+    /// which of them as bits, and whether there is an idea before it to go back to.
+    from_idea: bool,
+    keep: u8,
+    idea_back: bool,
     /// What the meters on the Tracks page show, falling slowly.
     message: Text,
     message_until: u32,
@@ -770,6 +789,7 @@ unsafe fn write_own(at: *mut Ui) {
         part: 0,
         project_at: 0,
         projects_shown: false,
+        bento_shown: false,
         setup_row: 0,
         insert: 0,
         recording: false,
@@ -781,7 +801,7 @@ unsafe fn write_own(at: *mut Ui) {
         moving: None,
         pencil: None,
         fader: None,
-        lane_row: 0,
+        lane_row: 1,
         last_tap: None,
         muted: 0,
         soloed: 0,
@@ -827,6 +847,9 @@ unsafe fn write_own(at: *mut Ui) {
         project_name: Text::EMPTY,
         changed: false,
         idea: false,
+        from_idea: false,
+        keep: 0,
+        idea_back: false,
         message: Text::EMPTY,
         message_until: 0,
         missing: None,
@@ -863,7 +886,8 @@ unsafe fn write_extras(at: *mut Extras) {
         master: 100,
         outputs: [100; 3],
         brightness: 50,
-        new_key: 0,
+        new_root: 0,
+        new_scale: 0,
         click: click::Settings::DEFAULT,
         start: START_LAST,
         as_played: false,
@@ -1007,6 +1031,16 @@ impl Ui {
         self.idea = untouched;
     }
 
+    /// An idea was made, after [`Ui::opened`]. `back`: there is one before it.
+    pub fn idea_made(&mut self, back: bool) {
+        (self.from_idea, self.idea_back) = (true, back);
+    }
+
+    /// Did the open project begin as a random idea?
+    pub fn from_idea(&self) -> bool {
+        self.from_idea
+    }
+
     /// Have the program around the screens open what it is set to start with.
     pub fn start_up(&mut self) {
         self.request = Some(Request::Start);
@@ -1087,6 +1121,9 @@ impl Ui {
         if self.request.is_none() && self.projects_came_up() {
             return Some(Request::Projects);
         }
+        if self.request.is_none() && self.bento_came_up() {
+            return Some(Request::CardRoom);
+        }
         let request = self.request.take();
         if request.is_some() {
             self.request = self.then.take();
@@ -1099,6 +1136,14 @@ impl Ui {
         let shown = self.page == Page::Proj && self.tab() == PROJECTS_TAB;
         let came_up = shown && !self.projects_shown;
         self.projects_shown = shown;
+        came_up
+    }
+
+    /// Each time the Bento tab comes up, the card's free room is counted again.
+    fn bento_came_up(&mut self) -> bool {
+        let shown = self.page == Page::Proj && self.tab() == BENTO_TAB;
+        let came_up = shown && !self.bento_shown;
+        self.bento_shown = shown;
         came_up
     }
 
@@ -1125,6 +1170,7 @@ impl Ui {
         (self.scene, self.part, self.note) = (0, 0, None);
         (self.roll, self.last_tap) = ([roll::Roll::NEW; TRACKS], None);
         self.playhead = 0;
+        self.from_idea = false;
         self.played.clear();
         self.jam = jam::Jam::NONE;
         self.split = split::Split::NONE;
@@ -1199,6 +1245,11 @@ impl Ui {
     }
 
     /// The tab that the page shows.
+    /// Does Seq show a lane in place of the notes (#145)?
+    fn on_lanes(&self) -> bool {
+        self.page == Page::Seq && self.tab() == AUTOMATION_TAB
+    }
+
     fn tab(&self) -> usize {
         usize::from(self.tabs[self.page as usize])
     }

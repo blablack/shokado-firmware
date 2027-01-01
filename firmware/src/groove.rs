@@ -7,10 +7,10 @@
 //! |----------------------|----------------------------------------|
 //! | C0140000 - C01FFFFF  | the letters for the blitter, blitter.rs |
 //! | C0200000 - C41FFFFF  | the file being read, see files.rs      |
-//! | C4400000 - C448FFFF  | the project                            |
-//! | C4490000 - C44AFFFF  | file names while loading               |
-//! | C44B0000 - C44CFFFF  | the folder in the preset browser       |
-//! | C44D0000 - C44FFFFF  | where each sample is, the bank         |
+//! | C4400000 - C44AFFFF  | the project                            |
+//! | C44B0000 - C44CFFFF  | file names while loading               |
+//! | C44D0000 - C44EFFFF  | the folder in the preset browser       |
+//! | C44F0000 - C44FFFFF  | where each sample is, the bank         |
 //! | C4500000 - C47EFFFF  | the project or a preset as text        |
 //! | C4800000 - C492BFFF  | the second picture                     |
 //! | C4930000 - C4933FFF  | a track's sounds while another is tried |
@@ -64,12 +64,12 @@ const OWN_SLOTS: u32 = 0xC493_0000;
 const _: () = assert!(TEXT as usize + project_file::TEXT_MAX <= OWN_SLOTS as usize);
 const _: () = assert!(screen::SECOND_PICTURE + screen::PICTURE_BYTES <= OWN_SLOTS);
 /// Lists of file names while loading, which the stack has no room for.
-const SCRATCH: u32 = 0xC449_0000;
+const SCRATCH: u32 = 0xC44B_0000;
 /// The open folder of the preset browser.
-const SHELF: u32 = 0xC44B_0000;
+const SHELF: u32 = 0xC44D_0000;
 const _: () = assert!(size_of::<Project>() <= (SCRATCH - PROJECT) as usize);
 /// Where each sample of the project is in the pool.
-pub const BANK: u32 = 0xC44D_0000;
+pub const BANK: u32 = 0xC44F_0000;
 pub const PROJECT: u32 = 0xC440_0000;
 const _: () = assert!(size_of::<Scratch>() <= (SHELF - SCRATCH) as usize);
 const _: () = assert!(size_of::<Shelf>() <= (BANK - SHELF) as usize);
@@ -91,7 +91,7 @@ const STRINGS: u32 = ROOM - (rings::MEMORY * 4) as u32;
 const UNDO_LOG_BYTES: usize = 4 << 20;
 const UNDO_LOG: u32 = STRINGS - UNDO_LOG_BYTES as u32;
 const SHADOW: u32 = UNDO_LOG - (PROJECT_ROOM as u32);
-const PROJECT_ROOM: usize = 0x9_0000;
+const PROJECT_ROOM: usize = 0xB_0000;
 /// A recording of what was played, as the WAV file that is saved (#69).
 const TAKE: u32 = SHADOW - TAKE_BYTES as u32;
 const TAKE_BYTES: usize = 0x58_0000;
@@ -675,6 +675,15 @@ impl Session {
         // Only a place in the list, which the card isn't needed for.
         if let Some(Request::Preset(PresetAsk::Highlight(at))) = request {
             self.browser.at = at;
+            if !self.screens.holds_entries(at) {
+                // Safe: only the preset browser uses that memory.
+                let shelf = unsafe { &*(SHELF as *const Shelf) };
+                self.browser.show(shelf, true, self.screens);
+            }
+            request = None;
+        }
+        // Sound stops while the card is read for a request, so not for this while it plays.
+        if request == Some(Request::CardRoom) && self.engine.playing() {
             request = None;
         }
         if request.is_none() && self.engine.take.state() == resample::State::Done {
@@ -709,6 +718,7 @@ impl Session {
         }
         match request {
             Request::Projects => self.list_projects(time),
+            Request::CardRoom => self.count_card_room(time),
             Request::Delete(number) => self.delete_project(time, number, say),
             Request::Open(number) => {
                 let mut name = Label::EMPTY;
@@ -743,7 +753,8 @@ impl Session {
                 self.save_showing(time, name.as_str(), say)
             }
             Request::Rename => self.rename_project(time, say),
-            Request::Idea => self.random_idea(time, say),
+            Request::Idea(keep) => self.random_idea(keep, time, say),
+            Request::IdeaBack => self.last_idea(time, say),
             Request::New => {
                 self.forget_sounds();
                 self.project.clear();
@@ -790,6 +801,7 @@ impl Session {
 
     /// What the preset browser asks for: a look around the card's folders, or a preset on
     /// the track.
+    #[inline(never)]
     fn presets(
         &mut self,
         ask: PresetAsk,
@@ -800,6 +812,14 @@ impl Session {
         let shelf = unsafe { &mut *(SHELF as *mut Shelf) };
         self.browser.turn_to(self.screens.picks_samples());
         match ask {
+            PresetAsk::Load if self.screens.picks_folder() => {
+                let folder = SamplePath::new(self.browser.folder()).ok_or("no folder")?;
+                let track = self.screens.track();
+                self.screens.say("Loading...");
+                self.draw_all();
+                self.load_track(time, track, folder.as_str(), KEYS, say)?;
+                self.screens.say("Loaded");
+            }
             PresetAsk::Load | PresetAsk::Replace | PresetAsk::KeepBoth
                 if self.browser.samples() =>
             {
@@ -894,7 +914,8 @@ impl Session {
     fn new_key(&mut self, time: &mut Millis) {
         // How long it took to get here is random enough.
         let random = time.now().wrapping_mul(0x9E37_79B9) >> 16;
-        let key = scale::new_key(self.screens.extras.new_key, random);
+        let extras = &self.screens.extras;
+        let key = scale::new_key(extras.new_root, extras.new_scale, random);
         (self.project.root, self.project.scale) = key;
     }
 
@@ -928,7 +949,8 @@ impl Session {
             self.screens.extras.last_project = settings.last;
             self.screens.extras.gauge = settings.battery;
             self.screens.extras.gauge_written = settings.battery;
-            self.screens.extras.new_key = settings.key;
+            self.screens.extras.new_root = settings.root;
+            self.screens.extras.new_scale = settings.scale;
             let [master, outputs @ ..] = settings.volumes;
             self.screens.extras.master = master;
             self.screens.extras.outputs = outputs;
@@ -962,7 +984,8 @@ impl Session {
             pad_lights: extras.pad_lights,
             curve: extras.curve,
             click: extras.click,
-            key: extras.new_key,
+            root: extras.new_root,
+            scale: extras.new_scale,
             volumes: [
                 extras.master,
                 extras.outputs[0],
@@ -1498,6 +1521,11 @@ impl Session {
                 missing += 1;
             }
         }
+        // Full, while what is left is done: the last look was before the last sample.
+        if count > 0 {
+            while screen::swapping() {}
+            self.display.progress(count, count);
+        }
         Ok(missing)
     }
 }
@@ -1534,6 +1562,18 @@ impl Session {
         let (names, count) = project_names(time)?;
         let names = names[..count].iter().map(SamplePath::as_str);
         self.screens.set_projects(names);
+        Ok(())
+    }
+
+    /// The free room on the card, for the Bento tab.
+    #[inline(never)] // its own frame: serving a request is deep in the stack
+    fn count_card_room(&mut self, time: &mut Millis) -> Result<(), &'static str> {
+        let card = self.stream.lend(time)?;
+        let volume = files::mount(&card, time)?;
+        let free = volume.free_blocks(&mut CardDisk::new(&card, time))?;
+        self.stream.take_back(card);
+        // In the card makers' gigabytes, of 1,000,000,000 bytes.
+        self.screens.extras.card_free = Some(free / (1_000_000_000 / 512));
         Ok(())
     }
 

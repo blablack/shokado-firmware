@@ -169,6 +169,20 @@ pub fn put_sample(
             track.preset = SamplePath::EMPTY;
             Ok(0)
         }
+        WAVETABLE => {
+            let at = chosen.min(1);
+            // The table's own settings stay, or those of the other one.
+            let old = [track.slots[at], track.slots[1 - at]];
+            let old = old.into_iter().find(|slot| slot.sample != 0);
+            let new = old.unwrap_or(Slot {
+                mode: GATE,
+                release: 300,
+                ..Slot::EMPTY
+            });
+            track.slots[at] = Slot { sample, ..new };
+            track.preset = SamplePath::EMPTY;
+            Ok(at)
+        }
         _ => Err("this kind of track takes no single sample"),
     }
 }
