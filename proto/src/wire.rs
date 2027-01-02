@@ -9,14 +9,34 @@ pub const PIECE: usize = 8;
 pub const STEP: usize = 2;
 /// Channels of one moment, on both ways.
 pub const CHANNELS: usize = 8;
-/// What the way there arrives by, in channels (measured on the bento, 2026-12-31).
-pub const SHIFT: usize = 1;
+/// In channel [`MARK_CHANNEL`] of every moment on the way there. What arrives comes a channel
+/// or none later than it was sent, and that isn't the same every time (measured as one on
+/// 2026-12-31, and none on 2027-01-02), so the second chip looks where this landed.
+pub const SENT_MARK: u32 = 0x5346_7FC3;
 /// In the channel after what comes back, while the second chip runs the sends. No number of
 /// sound has these bits. It changes with what the sends can do, so that a second chip from
 /// before isn't listened to, and the main chip runs them itself.
-pub const MARK: u32 = 0x5346_7FC1;
+pub const MARK: u32 = 0x5346_7FC2;
 /// Where [`MARK`] is.
 pub const MARK_CHANNEL: usize = 4;
+
+/// The piece that starts at word `start` of the ring of `words` words that the sound arrives
+/// in, each channel taken from where it landed. None without the main chip's mark.
+pub fn arrived(
+    read: impl Fn(usize) -> u32,
+    start: usize,
+    words: usize,
+) -> Option<[[f32; 4]; PIECE]> {
+    // The second moment, so that nothing of the piece before is needed to find it.
+    let landed = (0..CHANNELS).find(|at| read((start + CHANNELS + at) % words) == SENT_MARK)?;
+    // From four channels early to three late.
+    let early = CHANNELS / 2;
+    let moved = (landed + CHANNELS + early - MARK_CHANNEL) % CHANNELS;
+    let from = start + words + moved - early;
+    Some(core::array::from_fn(|moment| {
+        core::array::from_fn(|channel| number(read((from + moment * CHANNELS + channel) % words)))
+    }))
+}
 
 /// What the second chip does with a piece.
 #[derive(Debug, Clone, Copy)]
@@ -152,6 +172,32 @@ pub fn number(word: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_piece_is_found_wherever_it_landed() {
+        const WORDS: usize = 4 * PIECE * CHANNELS;
+        for moved in [-2i32, -1, 0, 1, 2, 3] {
+            let mut ring = [0u32; WORDS];
+            for word in 0..WORDS {
+                let (moment, channel) = (word / CHANNELS, word % CHANNELS);
+                let sent = match channel {
+                    0..4 => (moment as f32 / 1000.0 + channel as f32 / 10.0).to_bits(),
+                    MARK_CHANNEL => SENT_MARK,
+                    _ => 0,
+                };
+                ring[(word as i32 + moved).rem_euclid(WORDS as i32) as usize] = sent;
+            }
+            let start = PIECE * CHANNELS;
+            let piece = arrived(|at| ring[at], start, WORDS).unwrap();
+            for (n, moment) in piece.iter().enumerate() {
+                let sent = core::array::from_fn(|channel| {
+                    (PIECE + n) as f32 / 1000.0 + channel as f32 / 10.0
+                });
+                assert_eq!(*moment, sent, "moved {moved}");
+            }
+        }
+        assert_eq!(arrived(|_| 0, 0, WORDS), None, "no mark");
+    }
     use crate::project::Project;
     use crate::{effects, reverb};
 

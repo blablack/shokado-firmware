@@ -11,7 +11,7 @@ use shokado_proto::effects;
 use shokado_proto::reverb;
 use shokado_proto::sends::Settings;
 use shokado_proto::wire::{
-    self, Far, Record, CHANNELS, CLEARING, HEALTHY, MARK, MARK_CHANNEL, PIECE, RUNNING, SHIFT, STEP,
+    self, Far, Record, CHANNELS, CLEARING, HEALTHY, MARK, MARK_CHANNEL, PIECE, RUNNING, STEP,
 };
 
 use crate::chip::{modify, read, write, Pin};
@@ -190,7 +190,7 @@ impl Echo {
         // One thing at a time: the link and the lights can't wait long.
         if arriving != self.next {
             if self.cleared.is_some() {
-                self.work = Some(take(self.next));
+                self.work = take(self.next);
             }
             self.next = (self.next + 1) % PIECES;
         }
@@ -229,21 +229,19 @@ fn place(piece: u32, moment: usize, channel: usize) -> u32 {
     (piece * PIECE_WORDS + (moment * CHANNELS + channel) as u32) * 4
 }
 
-/// A piece that has arrived.
-fn take(piece: u32) -> Work {
-    let mut sent = [[0.0; 4]; PIECE];
-    for (moment, four) in sent.iter_mut().enumerate() {
-        for (channel, number) in four.iter_mut().enumerate() {
-            *number = wire::number(read(ARRIVES + place(piece, moment, channel + SHIFT)));
-        }
-    }
-    Work {
+/// A piece that has arrived. None if the main chip's mark isn't in it: then nothing goes
+/// back, and the main chip runs the sends itself.
+fn take(piece: u32) -> Option<Work> {
+    let arrives = |word: usize| read(ARRIVES + word as u32 * 4);
+    let start = (piece * PIECE_WORDS) as usize;
+    let sent = wire::arrived(arrives, start, WORDS as usize)?;
+    Some(Work {
         piece,
         sent,
         back: [[0.0; 4]; PIECE],
         done: 0,
         runs: false,
-    }
+    })
 }
 
 /// What came of a piece goes out two pieces after it arrived.

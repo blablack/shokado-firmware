@@ -236,13 +236,15 @@ def runs_the_sends(delay_type):
     chip = Ours()
     chip.uc.mem_write(0x24000000, random.Random(7).randbytes(0x80000))
     chip.exchange(sends_settings(delay_type))
+    # Sound in two channels and the main chip's mark, all landed one channel on.
     for place in range(256):
-        chip.uc.mem_write(0x30000000 + place * 4, struct.pack("<f", 0.3 if place % 8 in (1, 3) else 0.0))
+        word = struct.pack("<I", 0x53467FC3) if place % 8 == 5 else struct.pack("<f", 0.3 if place % 8 in (1, 3) else 0.0)
+        chip.uc.mem_write(0x30000000 + place * 4, word)
     for piece in range(1, 40):
         chip.regs[DMA2 + 0x14] = 256 - piece % 4 * 64
         chip.run(700)
     marks = struct.unpack("<256I", chip.uc.mem_read(0x30000400, 1024))[4::8]
-    assert set(marks) == {0x53467FC1}, marks[:8]
+    assert set(marks) == {0x53467FC2}, marks[:8]
     assert good(chip.exchange(lights())) and chip.controls()
 
 

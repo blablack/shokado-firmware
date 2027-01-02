@@ -169,7 +169,8 @@ the sound with DMA2. **Seen**
 
 The main chip has to take in each bit on the other clock edge from the one its sound is sent on
 (CKSTR set), or all of it comes back one bit late. In our test what came back was also one sample
-later than a whole number of moments, so one channel on. Why isn't known yet.
+later than a whole number of moments, so one channel on. Why isn't known yet. It isn't always so: on 2027-01-02 it came with
+none. So don't count on a fixed number: mark a channel and look where it arrives. **Seen**
 
 ## How we read its bootloader
 

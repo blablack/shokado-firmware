@@ -2,7 +2,7 @@
 //! its clocks from the sound's SAI1. Both of its rings are as long as the sound's, so that a
 //! moment of the sound has its place in them.
 
-use shokado_proto::wire::{self, CHANNELS, MARK, MARK_CHANNEL};
+use shokado_proto::wire::{self, CHANNELS, MARK, MARK_CHANNEL, SENT_MARK};
 
 use crate::mmio::*;
 use crate::sound;
@@ -71,6 +71,8 @@ impl Far {
         for (channel, number) in send.into_iter().enumerate() {
             write(SENT + ((out + channel) * 4) as u32, number.to_bits());
         }
+        // For the second chip to find where all of this lands.
+        write(SENT + ((out + MARK_CHANNEL) * 4) as u32, SENT_MARK);
         let got = |channel: usize| read(GOT + ((back + channel) * 4) as u32);
         (got(MARK_CHANNEL) == MARK)
             .then(|| core::array::from_fn(|channel| wire::number(got(channel))))
