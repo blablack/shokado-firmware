@@ -4,6 +4,7 @@ use super::canvas::*;
 use super::draw::BOTTOM;
 use super::*;
 use crate::effects;
+use crate::project::{DELAY_TYPES, REVERB_TYPES, TAPE_DELAY};
 
 impl Ui {
     /// The effects, four to a row, and Cancel after them. The one that is there is in white,
@@ -46,6 +47,38 @@ impl Ui {
             canvas.round(rect, 8, fill);
             canvas.text(rect.inside(2), label, Face::S22, ink, Align::Center);
             self.area(rect, tap);
+        }
+    }
+
+    /// The types of the reverb or the delay send. The one that is there is in white.
+    pub(super) fn draw_send_question(
+        &mut self,
+        canvas: &mut Canvas,
+        project: &Project,
+        delay: bool,
+    ) {
+        let sends = &project.sends;
+        let (title, names, now) = if delay {
+            ("Delay send", DELAY_TYPES, usize::from(sends.delay_type))
+        } else {
+            ("Reverb send", REVERB_TYPES, usize::from(sends.cloud))
+        };
+        let choices = [
+            (names[0], Tap::Choose(0)),
+            (names[1], Tap::Choose(1)),
+            ("Cancel", Tap::Dismiss),
+        ];
+        let now = Some(now);
+        self.draw_choices(canvas, title, "Pick an effect.", &choices, now);
+    }
+
+    pub(super) fn choose_send(&mut self, question: Question, choice: u8, project: &mut Project) {
+        let sends = &mut project.sends;
+        if question == Question::DelayType {
+            sends.delay_type = choice.min(TAPE_DELAY);
+        } else if sends.cloud != (choice == 1) {
+            // Nothing is held over into another type.
+            (sends.cloud, sends.freeze) = (choice == 1, false);
         }
     }
 

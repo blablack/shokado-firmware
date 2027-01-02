@@ -38,8 +38,8 @@ A name ending in `Knobs` is the same screen with the knob drawer open.
 The screens in `proto/src/ui/`, which both the bento and the [prototype](../prototype.md) show,
 follow the canvas. Where the engine or the card can't give what it shows:
 
-- `FxSends*`, `FxSendList` and `MixMaster*` aren't built yet: the sends are still set on the
-  Mixer's Master tab, "Peaks" is the "Loud" switch there, and there is no tape delay.
+- The mix-too-loud badge, which no board draws, says "OVER" and sits beside the master's meters.
+- `FxSends*` shows Flutter at 20 %: a new project has 50 %.
 - "Load sample" doesn't work yet (#55). A sampler or granular track is made from the chosen
   sound, in Inst's menu.
 - Scene transitions make no sound.

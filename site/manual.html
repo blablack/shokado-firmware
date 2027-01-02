@@ -344,16 +344,15 @@ fault. Tap a row and the knobs change that one.</p>
 <figure>
   <img loading="lazy" src="screens/send-levels.png" width="1280" height="480" alt="The Sends tab: reverb, delay and fault for each of the eight tracks">
 </figure>
-<p>The fourth tab, <strong>Master</strong>, has the reverb and the delay themselves, which all tracks share, and the
-master. The master's two effects are named above its meters: tap there to open them. The reverb is a
-<strong>Room</strong> or a <strong>Cloud</strong>: tap the button to switch. A Cloud rings much longer, can raise part
-of its tail an octave (<strong>Shimmer</strong>, knob 8), and <strong>Freeze</strong> holds what rings.
-<strong>Loud</strong> cuts peaks off softly instead of turning the whole mix down when it gets loud (the clipper is
-ClipOnly3 from Airwindows).</p>
+<p>The fourth tab, <strong>Master</strong>, has the levels of the reverb, the delay and the master. Each send shows
+its type: tap it to set the effect up on <a href="#sends">FX</a>. <strong>FX 1</strong> and <strong>FX 2</strong> are the
+master's two effects: tap to open them. <strong>Peaks</strong> is <strong>Limit</strong>, which turns the whole mix down
+when it gets loud, or <strong>Clip</strong>, which cuts peaks off softly instead (the clipper is ClipOnly3 from
+Airwindows). <strong>OVER</strong> shows when the mix was too loud.</p>
 <figure>
   <img loading="lazy" src="screens/sends.png" width="1280" height="480" alt="The Master tab: the reverb send, the delay send and the master">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Reverb level</li><li>Reverb size</li><li>Reverb tone</li><li>Delay level</li><li>Delay time</li><li>Feedback</li><li>Master</li><li>Shimmer (Cloud)</li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Reverb level</li><li class="none"><span>Nothing</span></li><li class="none"><span>Nothing</span></li><li>Delay level</li><li class="none"><span>Nothing</span></li><li class="none"><span>Nothing</span></li><li>Master</li><li class="none"><span>Nothing</span></li></ol>
 <h3 id="outputs">Outputs</h3>
 <p>A track goes to Main, Out 1, Out 2 or Out 3. Main is the headphones and Out 1. A track on Out 1, 2 or 3 leaves the
 main mix: it keeps its own two effects, but not the reverb, the delay and the master's effects. So up to three stereo
@@ -386,6 +385,16 @@ list of them. There is only so much processor time for effects: one that might n
 steeper, a bit dirty, in the style of an old sampler (from Airwindows' Z filters).</p>
 <p><strong>Tape</strong> is a tape's saturation and wobble, <strong>Drum</strong> raises the start of each hit,
 saturates and puts a low tone under it. Both are built from Airwindows plugins.</p>
+<h3 id="sends">The sends</h3>
+<p>The second tab, <strong>Sends</strong>, has the reverb and the delay that all tracks share. <strong>Change
+effect</strong> picks the type. The reverb is a <strong>Room</strong> or a <strong>Cloud</strong>: a Cloud rings much
+longer, can raise part of its tail an octave (<strong>Shimmer</strong>), and <strong>Freeze</strong> holds what rings. The
+delay is <strong>Digital</strong> or <strong>Tape</strong>, a tape echo from Airwindows: changing its time bends the
+pitch, <strong>Flutter</strong> makes it waver with loud sounds, and <strong>Tone</strong> shapes each repeat.</p>
+<figure>
+  <img loading="lazy" src="screens/fx-sends.png" width="1280" height="480" alt="The Sends tab of FX: the reverb's card and the tape delay's">
+</figure>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Reverb size</li><li>Reverb tone</li><li>Shimmer (Cloud)</li><li class="none"><span>Nothing</span></li><li>Delay time</li><li>Feedback</li><li>Flutter (Tape)</li><li>Tone (Tape)</li></ol>
 <p>The compressor's <strong>Key</strong> is a sidechain: it turns the sound down when another track, or one
 drum pad, is loud, so that the kick makes room for itself.</p>
 </section>

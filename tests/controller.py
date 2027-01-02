@@ -219,24 +219,30 @@ def test_bus_never_too_fast():
     assert not [value for addr, value in order[fast + 1 :]], "it changes the clocks again"
 
 
-def sends_settings():
-    """The main chip asking for the sends (#79)."""
-    return with_checksum(struct.pack("<HHHH", 0x5A02, 0, 0, 0) + bytes([70, 60, 45, 60, 7, 35]) + struct.pack("<H", 1200) + b"\x18")
+def sends_settings(delay_type=0):
+    """The main chip asking for the sends (#79): flags, shimmer, then the delay's type, flutter and tone."""
+    rest = struct.pack("<H", 1200) + bytes([0x18, 0, delay_type, 50, 50])
+    return with_checksum(struct.pack("<HHHH", 0x5A03, 0, 0, 0) + bytes([70, 60, 45, 60, 7, 35]) + rest)
 
 
 def test_sends():
     """What arrives is run once the settings have come, and comes back marked. The big memory
-    holds rubbish until then."""
+    holds rubbish until then. Then again with the tape delay."""
+    for delay_type in (0, 1):
+        runs_the_sends(delay_type)
+
+
+def runs_the_sends(delay_type):
     chip = Ours()
     chip.uc.mem_write(0x24000000, random.Random(7).randbytes(0x80000))
-    chip.exchange(sends_settings())
+    chip.exchange(sends_settings(delay_type))
     for place in range(256):
         chip.uc.mem_write(0x30000000 + place * 4, struct.pack("<f", 0.3 if place % 8 in (1, 3) else 0.0))
     for piece in range(1, 40):
         chip.regs[DMA2 + 0x14] = 256 - piece % 4 * 64
         chip.run(700)
     marks = struct.unpack("<256I", chip.uc.mem_read(0x30000400, 1024))[4::8]
-    assert set(marks) == {0x53467FC0}, marks[:8]
+    assert set(marks) == {0x53467FC1}, marks[:8]
     assert good(chip.exchange(lights())) and chip.controls()
 
 

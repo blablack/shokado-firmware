@@ -511,6 +511,12 @@ fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
     if sends.cloud {
         write!(to, "\"cloud\": true, \"shimmer\": {}, ", sends.shimmer)?;
     }
+    if sends.delay_type == TAPE_DELAY {
+        let (flutter, tone) = (sends.flutter, sends.delay_tone);
+        let name = DELAY_TYPES[usize::from(TAPE_DELAY)];
+        write!(to, "\"delay_type\": \"{name}\", ")?;
+        write!(to, "\"flutter\": {flutter}, \"delay_tone\": {tone}, ")?;
+    }
     to.write_str("\"eq\": [")?;
     for (n, value) in sends.eq.as_flattened().iter().enumerate() {
         let between = if n == 0 { "" } else { ", " };

@@ -595,6 +595,10 @@ impl Ui {
             self.choose_fill(choice, studio.project);
             return;
         }
+        if matches!(question, Question::ReverbType | Question::DelayType) {
+            self.choose_send(question, choice, studio.project);
+            return;
+        }
         if question == Question::Target {
             self.set_target(choice.into(), studio.project);
             return;
@@ -630,7 +634,9 @@ impl Ui {
             | Question::Target
             | Question::NewKind
             | Question::Effect
-            | Question::FillEffect => {}
+            | Question::FillEffect
+            | Question::ReverbType
+            | Question::DelayType => {}
         }
         // The selected notes may have moved.
         self.note = None;

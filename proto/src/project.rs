@@ -117,6 +117,13 @@ impl Insert {
     };
 }
 
+/// The delay send's types.
+pub const DIGITAL: u8 = 0;
+pub const TAPE_DELAY: u8 = 1;
+/// The names of the types, as on the screen and in a project file.
+pub const DELAY_TYPES: [&str; 2] = ["Digital", "Tape"];
+pub const REVERB_TYPES: [&str; 2] = ["Room", "Cloud"];
+
 /// What goes to the shared reverb and delay, and what these are set to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
@@ -136,6 +143,11 @@ pub struct Sends {
     pub cloud: bool,
     pub shimmer: u8,
     pub freeze: bool,
+    /// The delay's type, [`DIGITAL`] or [`TAPE_DELAY`], and the tape's own two settings in
+    /// percent.
+    pub delay_type: u8,
+    pub flutter: u8,
+    pub delay_tone: u8,
     /// Low, mid and high of each track, then of the master, -100 to 100 (#169).
     pub eq: [[i8; 3]; TRACKS + 1],
     /// What each track, then the master, does during a fill (#189), see [`crate::fill`].
@@ -152,6 +164,9 @@ impl Sends {
         shimmer: 0,
         freeze: false,
         loud: false,
+        delay_type: DIGITAL,
+        flutter: 50,
+        delay_tone: 50,
         eq: [[0; 3]; TRACKS + 1],
         fill: [0; TRACKS + 1],
     };

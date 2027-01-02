@@ -4,6 +4,7 @@ use super::tracks::{meter, shown_level};
 use crate::effects;
 use crate::engine::{DELAY_METER, MASTER_METER, REVERB_METER};
 use crate::modulation::sine;
+use crate::project::{DELAY_TYPES, REVERB_TYPES};
 use crate::ui::canvas::*;
 use crate::ui::draw::{Style, COLUMN};
 use crate::ui::*;
@@ -185,9 +186,22 @@ impl Ui {
             let chip = Rect::new(x + 8, 10, wide - 16, 34);
             canvas.round(chip, 6, color);
             canvas.text(chip, name, Face::B26, INK, Align::Center);
-            // The master's effects are named above its meters, so those are shorter.
-            let top = if heard == MASTER_METER { 108 } else { 60 };
+            // Under a send's type, or the master's three rows.
+            let top = if heard == MASTER_METER { 206 } else { 130 };
             let high = 420 - top;
+            if heard != MASTER_METER {
+                let sends = &project.sends;
+                let kind = if heard == REVERB_METER {
+                    REVERB_TYPES[usize::from(sends.cloud)]
+                } else {
+                    DELAY_TYPES[usize::from(sends.delay_type) % DELAY_TYPES.len()]
+                };
+                let button = Rect::new(x + 8, 52, wide - 16, 56);
+                canvas.round(button, 8, BUTTON);
+                let label = text(format_args!("{kind}  \u{203a}"));
+                canvas.text(button, label.as_str(), Face::B31, color, Align::Center);
+                self.area(button, Tap::Send(SendTap::Page));
+            }
             // What the knob is set to, and beside it what is heard, left and right.
             let set = Rect::new(x + wide / 2 - 40, top, 36, high);
             meter(canvas, set, f32::from(level) / 100.0, color);
@@ -207,51 +221,37 @@ impl Ui {
                 meter(canvas, bar, shown_level(level), color);
             }
         }
-        self.draw_master_effects(canvas, studio);
-        let style = Style::on(project.sends.loud, Style::Plain);
-        let rect = Rect::new(1180, 372, 88, 54);
-        self.push_button(canvas, rect, ("Loud", Face::S22), style, Tap::Loud);
-        let cloud = project.sends.cloud;
-        let rect = Rect::new(328, 372, 140, 54);
-        let label = (if cloud { "Cloud" } else { "Room" }, Face::S22);
-        self.push_button(canvas, rect, label, Style::Plain, Tap::Cloud);
-        if cloud {
-            let style = Style::on(project.sends.freeze, Style::Plain);
-            let rect = Rect::new(328, 312, 140, 54);
-            self.push_button(canvas, rect, ("Freeze", Face::S22), style, Tap::Freeze);
-        }
-        let style = Style::on(project.sends.ping_pong, Style::Plain);
-        let rect = Rect::new(808, 312, 140, 54);
-        let label = ("Ping-pong", Face::S22);
-        self.push_button(canvas, rect, label, style, Tap::SendPingPong);
-        let unit = if returns[4] <= effects::LAST_NOTE {
-            "Notes"
-        } else {
-            "ms"
-        };
-        let rect = Rect::new(808, 372, 140, 54);
-        let label = (unit, Face::S22);
-        self.push_button(canvas, rect, label, Style::Plain, Tap::SendUnit);
+        self.draw_master_rows(canvas, studio);
     }
 
-    /// The names of the master's two effects, which lead to them, and whether the mix was
-    /// too loud.
-    fn draw_master_effects(&mut self, canvas: &mut Canvas, studio: &Studio) {
+    /// The master's two effects, which lead to them, what happens to peaks, and whether the
+    /// mix was too loud.
+    fn draw_master_rows(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        let row = |canvas: &mut Canvas, n: i32, name: &str, value: &str, color: u16| {
+            let rect = Rect::new(972, 52 + n * 46, 296, 40);
+            canvas.round(rect, 8, BUTTON);
+            let inner = Rect::new(rect.x + 12, rect.y, rect.wide - 24, rect.high);
+            canvas.text(inner, name, Face::S19, DIM, Align::Left);
+            canvas.text(inner, value, Face::S22, color, Align::Right);
+            rect
+        };
         for (n, insert) in studio.project.inserts[TRACKS].iter().enumerate() {
             let name = effects::NAMES[usize::from(insert.kind) % effects::NAMES.len()];
-            let line = match (insert.kind, insert.on) {
-                (effects::NONE, _) => "no effect",
-                _ => name,
-            };
             let color = if insert.on { TEXT } else { DIM };
-            let at = Rect::new(972, 50 + n as i32 * 26, 296, 24);
-            canvas.text(at, line, Face::S22, color, Align::Center);
+            let rect = row(canvas, n as i32, ["FX 1", "FX 2"][n], name, color);
+            self.area(rect, Tap::MasterEffects);
         }
-        self.area(Rect::new(972, 46, 296, 58), Tap::MasterEffects);
+        let peaks = if studio.project.sends.loud {
+            "Clip"
+        } else {
+            "Limit"
+        };
+        let rect = row(canvas, 2, "Peaks", peaks, TEXT);
+        self.area(rect, Tap::Send(SendTap::Peaks));
         if studio.engine.clipping() {
-            let at = Rect::new(1188, 108, 72, 28);
+            let at = Rect::new(1188, 206, 72, 28);
             canvas.round(at, 4, TRACK_COLORS[0]);
-            canvas.text(at, "CLIP", Face::B18, INK, Align::Center);
+            canvas.text(at, "OVER", Face::B18, INK, Align::Center);
         }
     }
 }

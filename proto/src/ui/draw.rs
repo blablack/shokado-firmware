@@ -344,6 +344,11 @@ impl Ui {
                 self.draw_fill_question(canvas, project);
                 return;
             }
+            Question::ReverbType | Question::DelayType => {
+                let delay = question == Question::DelayType;
+                self.draw_send_question(canvas, project, delay);
+                return;
+            }
         };
         let choices = [
             (names[0], Tap::Choose(0)),

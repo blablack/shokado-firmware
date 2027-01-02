@@ -216,6 +216,8 @@ const EQ_TAB: usize = 1;
 const SENDS_TAB: usize = 2;
 /// The Mixer's tab for the reverb, the delay and the master.
 const MASTER_TAB: usize = 3;
+/// The tab of FX for the two sends. Its first is the chosen track's, its second the master's.
+const FX_SENDS_TAB: usize = 2;
 
 /// What the screens show that the project and the engine don't have yet. None of it
 /// changes the sound, except mute and solo.
@@ -436,9 +438,6 @@ enum Tap {
     ClearNotes,
     /// What a key's pressure, or its slide, changes on the chosen track.
     Touch(bool),
-    /// The reverb's type, and holding what rings.
-    Cloud,
-    Freeze,
     LaneRow(u8),
     Part(u8),
     AddPart,
@@ -448,6 +447,8 @@ enum Tap {
     RemovePart,
     Insert(u8),
     ChangeEffect(u8),
+    /// Peaks, and what is tapped of the two sends.
+    Send(SendTap),
     ToggleEffect(u8),
     PingPong(u8),
     /// What a compressor listens to: the next track, or the next sound of a kit.
@@ -468,10 +469,6 @@ enum Tap {
     /// What the box about ideas offers.
     NewIdea,
     LastIdea,
-    /// The send delay's ping-pong, and whether its time is a note value.
-    SendPingPong,
-    Loud,
-    SendUnit,
     Project(u8),
     ShowPads,
     ResetMonitor,
@@ -574,6 +571,23 @@ const OUTPUT_CHOICES: [(&str, u8); 4] = [
     ("Out 3", OUT_3),
 ];
 
+/// What is tapped of the two sends, and Peaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendTap {
+    /// To the two sends on FX.
+    Page,
+    /// The list of types for the reverb's or the delay's.
+    ReverbType,
+    DelayType,
+    /// Holding what rings in the Cloud.
+    Freeze,
+    /// The delay's ping-pong, and whether its time is a note value.
+    PingPong,
+    Unit,
+    /// Limit or Clip.
+    Peaks,
+}
+
 /// What a menu asks before doing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Question {
@@ -599,6 +613,9 @@ pub enum Question {
     Effect,
     /// What the track, or the master, does during a fill.
     FillEffect,
+    /// The type of the reverb send, and of the delay send.
+    ReverbType,
+    DelayType,
 }
 
 pub struct Ui {

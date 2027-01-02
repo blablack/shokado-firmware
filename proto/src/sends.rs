@@ -3,8 +3,9 @@
 use crate::beeps::RATE;
 use crate::controls::{checksum, Message, MESSAGE_LEN};
 use crate::effects::{self, part};
-use crate::project::{Insert, Project, TRACKS};
+use crate::project::{Insert, Project, TAPE_DELAY, TRACKS};
 use crate::reverb;
+use crate::tape_delay;
 
 /// The tone of the send's delay, which has no knob of its own.
 const DELAY_TONE: u8 = 70;
@@ -25,12 +26,16 @@ pub struct Settings {
     pub cloud: bool,
     pub shimmer: u8,
     pub freeze: bool,
+    /// As [`crate::project::Sends::delay_type`], and the tape's settings.
+    pub delay_type: u8,
+    pub flutter: u8,
+    pub delay_tone: u8,
     /// Whether any track sends to the reverb, and to the delay: they stay awake.
     pub sending: [bool; 2],
 }
 
 /// The kind of our message with these, next to stock's 2 and 7.
-const KIND: u16 = 0x5A02;
+const KIND: u16 = 0x5A03;
 const CHECKSUM_AT: usize = MESSAGE_LEN - 4;
 
 impl Settings {
@@ -43,6 +48,9 @@ impl Settings {
             cloud: sends.cloud,
             shimmer: sends.shimmer,
             freeze: sends.freeze,
+            delay_type: sends.delay_type,
+            flutter: sends.flutter,
+            delay_tone: sends.delay_tone,
             sending: [sends.reverb != [0; TRACKS], sends.delay != [0; TRACKS]],
         }
     }
@@ -64,6 +72,7 @@ impl Settings {
             .rev()
             .fold(0, |all, on| all << 1 | u8::from(*on));
         message[17] = self.shimmer;
+        message[18..21].copy_from_slice(&[self.delay_type, self.flutter, self.delay_tone]);
         let sum = checksum(&message[..CHECKSUM_AT]);
         message[CHECKSUM_AT..].copy_from_slice(&sum.to_le_bytes());
         message
@@ -83,6 +92,9 @@ impl Settings {
             cloud: flag(1),
             freeze: flag(2),
             shimmer: message[17],
+            delay_type: message[18],
+            flutter: message[19],
+            delay_tone: message[20],
             sending: [flag(3), flag(4)],
         })
     }
@@ -95,6 +107,9 @@ pub struct Returns<const N: usize> {
     delay_in: [[f32; 2]; N],
     reverb: reverb::State,
     delay: effects::State,
+    tape: tape_delay::State,
+    /// The type that the line belongs to.
+    delay_type: u8,
     /// What [`DELAY_TONE`] comes to, or 0 as long as nobody has worked it out.
     delay_open: f32,
     reverb_runs: Runs,
@@ -139,6 +154,8 @@ impl<const N: usize> Returns<N> {
         delay_in: [[0.0; 2]; N],
         reverb: reverb::State::NONE,
         delay: effects::State::NONE,
+        tape: tape_delay::State::NONE,
+        delay_type: 0,
         delay_open: 0.0,
         reverb_runs: Runs::NOT,
         delay_runs: Runs::NOT,
@@ -202,7 +219,7 @@ impl<const N: usize> Returns<N> {
         line: Option<&mut [i16]>,
         room: Option<&mut [f32]>,
     ) -> [[f32; 4]; N] {
-        let [_, size, tone, echo, time, feedback] = settings.returns;
+        let [_, size, tone, ..] = settings.returns;
         let moments = N as u32;
         let mut back = [[0.0; 4]; N];
         if let Some(room) = room.filter(|_| self.reverb_runs.awake) {
@@ -226,30 +243,58 @@ impl<const N: usize> Returns<N> {
             self.reverb_in = [[0.0; 2]; N];
         }
         if let Some(line) = line.filter(|_| self.delay_runs.awake) {
-            let insert = Insert {
-                kind: effects::DELAY,
-                on: true,
-                settings: [time, feedback, DELAY_TONE, echo],
-                ping_pong: settings.ping_pong,
-                key: 0,
-            };
-            if self.delay_open == 0.0 {
-                self.delay_open = effects::one_pole(DELAY_TONE);
-            }
-            let (open, tempo) = (self.delay_open, settings.tempo);
-            self.delay
-                .send_delay(insert, open, tempo, &mut self.delay_in, line);
+            self.run_delay(settings, line);
             let mut heard = 0.0f32;
             for (out, wet) in back.iter_mut().zip(&self.delay_in) {
                 (out[2], out[3]) = (wet[0], wet[1]);
                 heard = heard.max(wet[0].abs()).max(wet[1].abs());
             }
             if !self.delay_runs.goes_on(settings.sending[1], heard, moments) {
-                self.delay = effects::State::NONE;
+                self.forget_delay();
             }
             self.delay_in = [[0.0; 2]; N];
         }
         back
+    }
+
+    /// Nothing of what is in the line is heard again.
+    fn forget_delay(&mut self) {
+        self.delay = effects::State::NONE;
+        self.tape = tape_delay::State::NONE;
+    }
+
+    /// Turn what is in `delay_in` into its echoes, with the type that is chosen.
+    fn run_delay(&mut self, settings: &Settings, line: &mut [i16]) {
+        let [_, _, _, echo, time, feedback] = settings.returns;
+        if self.delay_type != settings.delay_type {
+            self.delay_type = settings.delay_type;
+            self.forget_delay();
+        }
+        if settings.delay_type == TAPE_DELAY {
+            let knobs = tape_delay::Knobs {
+                moments: effects::delay_moments(time, settings.tempo),
+                feedback: part(feedback),
+                tone: part(settings.delay_tone),
+                flutter: part(settings.flutter),
+                level: part(echo),
+                ping_pong: settings.ping_pong,
+            };
+            self.tape.run(knobs, &mut self.delay_in, line);
+            return;
+        }
+        let insert = Insert {
+            kind: effects::DELAY,
+            on: true,
+            settings: [time, feedback, DELAY_TONE, echo],
+            ping_pong: settings.ping_pong,
+            key: 0,
+        };
+        if self.delay_open == 0.0 {
+            self.delay_open = effects::one_pole(DELAY_TONE);
+        }
+        let (open, tempo) = (self.delay_open, settings.tempo);
+        self.delay
+            .send_delay(insert, open, tempo, &mut self.delay_in, line);
     }
 
     /// Instead of [`Returns::run`], for what another chip runs: what was taken for this
@@ -337,6 +382,8 @@ mod tests {
         (project.tempo, project.sends.ping_pong, project.sends.cloud) = (1337, true, true);
         (project.sends.shimmer, project.sends.delay[3]) = (40, 20);
         project.sends.returns = [1, 2, 3, 4, 5, 6];
+        (project.sends.delay_type, project.sends.flutter) = (TAPE_DELAY, 30);
+        project.sends.delay_tone = 60;
         let settings = Settings::of(&project);
         assert_eq!(settings.sending, [false, true]);
         let mut message = settings.message();

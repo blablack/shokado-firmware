@@ -169,8 +169,8 @@ The levels for full and empty, and the rules above, were Claude's choice.
 | Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one. The current one is filled in the track's colour, or has an outline in it if it is empty | None | Patterns of the chosen track. Up, Down, Left and Right: track |
 | Scene | Whole scenes: how they sound and come in | | 16 tiles laid out as the pads, and under them the chosen scene's settings. Save what is playing, in the menu | 1: when it comes in. 2: with what. 4 to 6: bring back mutes, levels, effects | Start a scene. Up, Down, Left and Right: choose |
 | Song | Arrange scenes | | Timeline: add, move, repeat. A line under the parts that loop, if that isn't all of them | Position, repeats, loop from, loop to ("End" is the song's end, also when parts are added) | Add a scene to the end |
-| Mixer | Balance the mix | Tracks, EQ, Sends, Master | The 8 tracks: their faders, or what they send. Or the two effect sends and the master | Tracks: one per track, volume or pan, whichever was tapped. EQ: one per track, high, mid or low. Sends: one per track, reverb, delay or fault, whichever row was tapped. Master: the reverb's and delay's settings, 7: master | Mute and solo |
-| FX | 2 inserts per track, master chain | Track, Master | Effect slots, tap to choose | The effect's settings | Play the chosen track |
+| Mixer | Balance the mix | Tracks, EQ, Sends, Master | The 8 tracks: their faders, or what they send. Or the levels of the two sends and the master | Tracks: one per track, volume or pan, whichever was tapped. EQ: one per track, high, mid or low. Sends: one per track, reverb, delay or fault, whichever row was tapped. Master: 1 reverb level, 4 delay level, 7 master | Mute and solo |
+| FX | 2 inserts per track, the sends, master chain | Track, Sends, Master | Effect slots, or the reverb's and delay's cards, tap to choose | The effect's settings. Sends: 1 to 4 reverb (size, tone, Cloud's shimmer), 5 to 8 delay (time, feedback, Tape's flutter and tone) | Play the chosen track |
 | Proj | Project and device | Song, Projects, Setup, Bento | See [Proj](#proj) | Song: tempo, swing, root, scale. Projects: 1 the list. Setup: one of its two rows. Bento: none | Not used |
 
 ## Notes
@@ -629,9 +629,10 @@ of the scales or "Random", which never picks "All".
 
 #102 and #101, decided by the user on 2026-12-28, built on 2026-12-29, not tried on the
 bento. Every meter shows what is heard: a track after its inserts and volume, left and right,
-on Tracks and next to its volume on the Mixer. On the Master tab, beside what each knob is set
-to, are what comes back from the reverb and the delay, and the master mix. Above the master's
-meters its two effects are named, dimmed when off, and a tap there opens them on FX.
+on Tracks and next to its volume on the Mixer. On the Master tab, beside what each level is set
+to, are what comes back from the reverb and the delay, and the master mix. Each send names its
+type, and a tap there opens FX's Sends tab. Above the master's meters its two effects (FX 1
+and FX 2, dimmed when off) are listed, and a tap there opens them on FX.
 
 **By touch** (#176, built on 2026-12-30, not tried by hand): drag a finger up or down on a track's
 fader or on an EQ knob. It moves from where it was, so a touch alone only chooses the row.
@@ -639,8 +640,9 @@ fader or on an EQ knob. It moves from where it was, so a touch alone only choose
 On FX (#177) the bottom bar has no track name, and the Master tab has no tracks to choose: the
 pads don't play there.
 
-**Loud** (#170), a switch at the bottom of the master on the Master tab, saved in the project. With
-it on, peaks are cut off softly and the mix is no longer turned down when it gets loud, so drums
+**Peaks** (#170, called Loud until 2027-01-02), the third row of the master on the Master tab,
+saved in the project: Limit or Clip. With
+Clip, peaks are cut off softly and the mix is no longer turned down when it gets loud, so drums
 stay up. The clipper is a port of ClipOnly3 from Airwindows (Chris Johnson, MIT). It works on all
 four outputs, and on what is resampled from the mix.
 
@@ -651,7 +653,8 @@ none for now (#176). It takes no
 effect slot, costs nothing while all three are 0, sits after the inserts and before the sends, and
 is saved in the project. A port of SmoothEQ3 from Airwindows (Chris Johnson, MIT).
 
-Claude's choices: the meters go from -48 dB to full and fall by 40 dB a second. "CLIP" shows
+Claude's choices: the meters go from -48 dB to full and fall by 40 dB a second. "OVER" (the
+user's choice over "CLIP", 2027-01-02, as Clip is now a setting of Peaks) shows
 for a second when the master mix was over full scale before the limiter turned it down, so it
 says that the mix is too loud, not that anything was cut off.
 
@@ -679,6 +682,21 @@ row to set it, or tap it and turn the knobs. On the Master tab the three levels 
 track's volume and can be dragged (#178). Claude's choices: 250 pixels of drag for all of a
 send, a frame round the row the knobs turn, and handles on the reverb's and delay's levels as
 well as on the master.
+
+## The sends as effects
+
+The user's design of 2027-01-02: the reverb and the delay are set up on FX's **Sends** tab, each
+on a card with its type's name, four settings and **Change effect**, which opens a list. The
+reverb is a Room or a Cloud, the delay **Digital** or **Tape**. Freeze (Cloud only), Ping-pong
+and Notes/ms are on the cards. More types can be added, each with its own settings.
+
+**Tape** is TapeDelay2 from Airwindows (Chris Johnson, MIT): a head that goes round a loop of
+sound. A changed time bends the pitch of the echoes, and Flutter speeds the head up and down,
+the more the louder the sound is. Tone is the middle of the filter that every repeat goes
+through. The user chose Flutter and Tone for its two knobs; the plugin's Reso has no knob and
+is Claude's 0.3. Its shortest time is 77 ms: shorter settings sound as that. Flutter does very
+little below about 50 %, as in the plugin, so it starts there. Feedback follows the plugin's
+curve, so it repeats less than Digital's at the same number.
 
 ## Outputs
 
@@ -788,16 +806,16 @@ effect has four knobs:
   2 s. Ping-pong is a button on its card.
 - There is no reverb insert. Reverb is a send, from a small room to nearly endless. It is dark on
   purpose: it runs at half the sound's rate, and the user likes it so.
-- The reverb has a second type, **Cloud** (#99, built on 2026-12-30, not listened to yet): a
-  button on its card switches between Room and Cloud. A Cloud rings three times as long and
-  sways more. Knob 8 is its **Shimmer**, how much of the tail comes back an octave up.
+- The reverb has a second type, **Cloud** (#99, built on 2026-12-30, not listened to yet),
+  picked with Change effect on its card. A Cloud rings three times as long and
+  sways more. Knob 3 of FX's Sends tab is its **Shimmer**, how much of the tail comes back an octave up.
   **Freeze** holds what rings: nothing new goes in until it is tapped again. Claude's choices:
-  the two buttons on the reverb's card, shimmer on the free knob, the same Size and Tone as
+  shimmer on the third knob, the same Size and Tone as
   the room, and Freeze not saved in the project.
 - The two sends are shared by all tracks, after a track's inserts and volume, and come back
   ahead of the master's inserts. Each has a level. The reverb has size and tone, the delay
-  time and feedback, and on its panel ping-pong and a switch between note values and
-  milliseconds. With nothing sent and nothing left ringing they stop running.
+  time and feedback, and on its card ping-pong and a switch between note values and
+  milliseconds, see [The sends as effects](#the-sends-as-effects). With nothing sent and nothing left ringing they stop running.
 - An effect that might not fit is refused when it is added. The ones that are on always run,
   and voices fade out if it gets tight.
 - How that is judged (built on 2026-12-30, not tried on a bento). Each insert that is on counts

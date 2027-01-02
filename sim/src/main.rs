@@ -197,10 +197,11 @@ fn shots(folder: &Path, machine: &mut Machine, ui: &mut Ui) -> std::io::Result<(
         (buttons::LAUNCH, "launch"),
         (buttons::SONG, "song"),
         (buttons::MIXER, "mixer"),
+        (buttons::MIXER, "mixer-eq"),
         (buttons::MIXER, "mixer-sends"),
         (buttons::MIXER, "mixer-master"),
-        (buttons::MIXER, "mixer-eq"),
         (buttons::FX, "fx"),
+        (buttons::FX, "fx-sends"),
         (buttons::PROJ, "proj"),
     ] {
         press(ui, machine, button);

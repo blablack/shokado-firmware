@@ -89,6 +89,9 @@ pub(super) enum Setting {
     Return(u8),
     /// How much of the Cloud's tail comes back an octave up.
     Shimmer,
+    /// The tape delay's own two.
+    Flutter,
+    DelayTone,
     Root,
     Scale,
     PadLights,
@@ -243,17 +246,12 @@ impl Ui {
             }
             (Page::Mixer, _) => row(&[
                 Return(0),
-                Return(1),
-                Return(2),
+                Nothing,
+                Nothing,
                 Return(3),
-                Return(4),
-                Return(5),
+                Nothing,
+                Nothing,
                 Master,
-                if project.sends.cloud {
-                    Shimmer
-                } else {
-                    Nothing
-                },
             ]),
             (Page::Inst, 0) => self.sample_settings(project),
             (Page::Inst, ENVELOPE_TAB) => row(&[Attack, Decay, Sustain, Release]),
@@ -292,6 +290,7 @@ impl Ui {
                 Grid,
             ],
             (Page::Song, _) => row(&[Position, Repeats, LoopFrom, LoopTo]),
+            (Page::Fx, FX_SENDS_TAB) => send_settings(&project.sends),
             (Page::Fx, _) => row(&[Effect(0), Effect(1), Effect(2), Effect(3)]),
             (Page::Proj, _) => self.project_settings(),
         }
@@ -464,10 +463,7 @@ impl Ui {
                 *value = turned((*value).into(), steps, 4, -100, 100) as i8;
             }
             Return(n) => turn_return(&mut project.sends, usize::from(n), steps),
-            Shimmer => {
-                let value = &mut project.sends.shimmer;
-                *value = turned((*value).into(), steps, 2, 0, 100) as u8;
-            }
+            Shimmer | Flutter | DelayTone => turn_own_of_sends(&mut project.sends, setting, steps),
             SceneWhen | SceneWith | SceneOver | SceneKeeps(_) => {
                 self.turn_scene(setting, steps, project)
             }
@@ -925,10 +921,12 @@ impl Ui {
                 ("Playhead", value, bar.min(100) as u8)
             }
             Brightness => percent("Screen", self.extras.brightness),
-            Output(_) | Return(_) | Shimmer | SceneWhen | SceneWith | SceneOver | SceneKeeps(_)
-            | Root | Scale | ClickLevel | CountIn | ClickOut | Saver | ScreenOff | Mpe
-            | NotesLand | StartWith | NewRoot | NewScale | PadLights | PadPress | PadRelease
-            | Curve | Choice | Folder | InFolder => self.show_other(setting, project),
+            Output(_) | Return(_) | Shimmer | Flutter | DelayTone | SceneWhen | SceneWith
+            | SceneOver | SceneKeeps(_) | Root | Scale | ClickLevel | CountIn | ClickOut
+            | Saver | ScreenOff | Mpe | NotesLand | StartWith | NewRoot | NewScale | PadLights
+            | PadPress | PadRelease | Curve | Choice | Folder | InFolder => {
+                self.show_other(setting, project)
+            }
             ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
                 self.show_play(setting, project)
             }
@@ -1160,6 +1158,8 @@ impl Ui {
         match setting {
             Setting::Return(n) => show_return(&project.sends, usize::from(n)),
             Setting::Shimmer => percent("Shimmer", project.sends.shimmer),
+            Setting::Flutter => percent("Delay flutter", project.sends.flutter),
+            Setting::DelayTone => percent("Delay tone", project.sends.delay_tone),
             Setting::Output(n) => {
                 let level = self.extras.outputs[usize::from(n)];
                 let name = ["Out 1", "Out 2", "Out 3"][usize::from(n)];
@@ -1393,6 +1393,33 @@ fn turn_track(setting: Setting, steps: i32, project: &mut Project) {
     }
 }
 
+/// A setting that only one type of a send has.
+fn turn_own_of_sends(sends: &mut Sends, setting: Setting, steps: i32) {
+    let value = match setting {
+        Setting::Shimmer => &mut sends.shimmer,
+        Setting::Flutter => &mut sends.flutter,
+        _ => &mut sends.delay_tone,
+    };
+    *value = turned((*value).into(), steps, 2, 0, 100) as u8;
+}
+
+/// The knobs of FX's Sends tab: the reverb's four, then the delay's.
+fn send_settings(sends: &Sends) -> [Setting; 8] {
+    use Setting::*;
+    let tape = sends.delay_type == TAPE_DELAY;
+    let only = |shown: bool, setting| if shown { setting } else { Nothing };
+    [
+        Return(1),
+        Return(2),
+        only(sends.cloud, Shimmer),
+        Nothing,
+        Return(4),
+        Return(5),
+        only(tape, Flutter),
+        only(tape, DelayTone),
+    ]
+}
+
 /// The delay's time is one of the two units, and keeps to it.
 fn turn_return(sends: &mut Sends, n: usize, steps: i32) {
     let value = &mut sends.returns[n];
@@ -1404,7 +1431,7 @@ fn turn_return(sends: &mut Sends, n: usize, steps: i32) {
     *value = turned((*value).into(), steps, by, low.into(), high.into()) as u8;
 }
 
-fn show_return(sends: &Sends, n: usize) -> (&'static str, Text, u8) {
+pub(super) fn show_return(sends: &Sends, n: usize) -> (&'static str, Text, u8) {
     let names = [
         "Reverb level",
         "Reverb size",

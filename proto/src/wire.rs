@@ -12,8 +12,9 @@ pub const CHANNELS: usize = 8;
 /// What the way there arrives by, in channels (measured on the bento, 2026-12-31).
 pub const SHIFT: usize = 1;
 /// In the channel after what comes back, while the second chip runs the sends. No number of
-/// sound has these bits.
-pub const MARK: u32 = 0x5346_7FC0;
+/// sound has these bits. It changes with what the sends can do, so that a second chip from
+/// before isn't listened to, and the main chip runs them itself.
+pub const MARK: u32 = 0x5346_7FC1;
 /// Where [`MARK`] is.
 pub const MARK_CHANNEL: usize = 4;
 

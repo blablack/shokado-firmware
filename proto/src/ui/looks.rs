@@ -182,7 +182,7 @@ impl Ui {
                 ("Setup", SETUP_TAB),
                 ("Bento", BENTO_TAB),
             ],
-            Page::Fx => &[("Track", 0), ("Master", 1)],
+            Page::Fx => &[("Track", 0), ("Sends", FX_SENDS_TAB), ("Master", 1)],
             Page::Seq => &[
                 ("Notes", 0),
                 ("Automation", AUTOMATION_TAB),

@@ -2697,16 +2697,50 @@ fn the_sends_are_dragged_as_they_are_drawn() {
     assert_eq!(setup.project.tracks[2].fault, 100);
     setup.tap(Tap::Tab(MASTER_TAB as u8));
     let master = setup.ui.extras.master;
-    setup.drag((1100, 200), (1100, 200));
+    setup.drag((1100, 300), (1100, 300));
     assert_eq!(
         setup.ui.extras.master, master,
         "a touch alone changes nothing"
     );
-    setup.drag((1100, 200), (1100, 420));
+    setup.drag((1100, 250), (1100, 400));
     assert_eq!(setup.ui.extras.master, master.saturating_sub(70));
     let delay = setup.project.sends.returns[3];
-    setup.drag((700, 200), (700, 164));
+    setup.drag((700, 200), (700, 171));
     assert_eq!(setup.project.sends.returns[3], (delay + 10).min(100));
+}
+
+#[test]
+fn the_sends_are_set_up_on_fx() {
+    let mut setup = Setup::new();
+    setup.press(MIXER);
+    setup.tap(Tap::Tab(MASTER_TAB as u8));
+    setup.tap(Tap::Send(SendTap::Page));
+    // Room and Digital have two settings each.
+    setup.turn(2, 5);
+    setup.turn(6, 5);
+    assert_eq!(
+        (setup.project.sends.shimmer, setup.project.sends.flutter),
+        (0, 50)
+    );
+    setup.draw();
+    setup.tap(Tap::Send(SendTap::ReverbType));
+    setup.tap(Tap::Choose(1));
+    setup.tap(Tap::Send(SendTap::DelayType));
+    setup.tap(Tap::Choose(1));
+    assert!(setup.project.sends.cloud);
+    assert_eq!(setup.project.sends.delay_type, crate::project::TAPE_DELAY);
+    let before = setup.project.sends;
+    for knob in [0, 1, 2, 4, 5, 6, 7] {
+        setup.turn(knob, 3);
+    }
+    let after = setup.project.sends;
+    assert_ne!(after.shimmer, before.shimmer);
+    assert_ne!(after.flutter, before.flutter);
+    assert_ne!(after.delay_tone, before.delay_tone);
+    for place in [1, 2, 4, 5] {
+        assert_ne!(after.returns[place], before.returns[place], "{place}");
+    }
+    assert_eq!(setup.project.inserts[0], [crate::project::Insert::EMPTY; 2]);
 }
 
 #[test]

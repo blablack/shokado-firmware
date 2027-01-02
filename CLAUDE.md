@@ -12,7 +12,8 @@ such as the Deluge firmware, may be used: keep their copyright notices and say w
 from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), and from
 Chris Johnson's Airwindows (MIT) the clipper of ClipOnly3 (`proto/src/clipper.rs`) and the EQ of
 SmoothEQ3 (`proto/src/eq.rs`), and the filters of ZLowpass2, ZHighpass2 and ZBandpass2
-(`proto/src/sampler_filter.rs`), TapeHack2 and Flutter2 (`proto/src/tape.rs`), and Point and
+(`proto/src/sampler_filter.rs`), TapeHack2 and Flutter2 (`proto/src/tape.rs`), TapeDelay2
+(`proto/src/tape_delay.rs`), and Point and
 OrbitKick (`proto/src/drum.rs`), and the resonator of Mutable Instruments Rings, with the parts
 of stmlib it uses (MIT, `proto/src/rings.rs`).
 
@@ -271,6 +272,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Only the tiles that changed are painted (`ui/tiles.rs`), build loaded over USB (not committed) | **Works**, 2027-01-02, pictures over USB, not seen by the user. Screen core on Proj, Bento with nothing playing: 44% and 14 ms a picture on the flashed build, 18% and 6 ms with it. Mixer EQ, loaded builds: 24 ms a picture still, about 34 while knobs turn (43 before). Going through a page and then again to paint it was tried first, and made turning slower (59 ms) |
 | The output stage a block at a time, starting and dropping voices out of the fast memory, builds loaded over USB | **Small gain**, 2027-01-02, nobody listened. Measured with temporary cycle counters, as a share of the processor: mixing with nothing playing 20.8% to 17.3%, with `Evening set` playing 60.2% to 59.9%. Of that song: voices about 20%, inserts 10% (delay 5.7, reverb 2.9), each track's meter and mixing 6% (before it was merged into one pass), sends 2%, the link to the second chip 2%. Saving it (78 KB) took 93 ms and opening it 2.6 s, on the 128 GB card |
 | The delay insert finding where to read once for both sides, build loaded over USB | **Faster**, 2027-01-02, nobody listened. The two delays of `Evening set` together: 5.7% of the processor to 4.1%. A test compares it with the old way of reading, to the bit |
+| The sends as effects on FX, and the tape delay (TapeDelay2), builds loaded over USB | **Screens work**, 2027-01-02, pictures over USB. **Nobody has listened.** The main chip ran the sends, as the installed `bento2.bin` is older and its mark is no longer taken: the tape delay alone took 11.3% of the processor, Digital 5.9%. Not run on the second chip: that needs `bento1.bin` and `bento2.bin` flashed |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.

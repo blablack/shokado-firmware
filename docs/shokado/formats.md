@@ -218,7 +218,8 @@ song's end.
 **Effects.** `inserts` lists them: `track` (9 is the master) and `insert` with `slot` (1 or 2),
 `effect` (its name, as on the screen), `on`, four `settings`, `ping_pong` and `sidechain`.
 `returns` is what the two sends are set to. With `cloud` true the reverb is a Cloud, and
-`shimmer` is its percent.
+`shimmer` is its percent. With `delay_type` "Tape" the delay is the tape echo, and `flutter` and
+`delay_tone` are its percent. Left out for the Digital delay.
 Its `fill` is what each track, then the master, does during a fill, 9 numbers: 0 nothing,
 1 kill, 2 kill lows, 3 gate, 4 stutter, 5 filter, 6 echo throw. Left out when all are 0.
 

@@ -491,9 +491,7 @@ impl Ui {
                     .engine
                     .queue(usize::from(track), usize::from(pattern));
             }
-            Tap::SendPingPong | Tap::Loud | Tap::SendUnit | Tap::Cloud | Tap::Freeze => {
-                switch(&mut studio.project.sends, tap, studio.project.tempo);
-            }
+            Tap::Send(tap) => self.tap_sends(tap, studio.project),
             Tap::Insert(_)
             | Tap::ChangeEffect(_)
             | Tap::ToggleEffect(_)
@@ -678,6 +676,18 @@ impl Ui {
             _ => return,
         }
         self.put_insert(new, project);
+    }
+
+    /// Peaks, and what is tapped of the two sends.
+    fn tap_sends(&mut self, tap: SendTap, project: &mut Project) {
+        match tap {
+            SendTap::Page => {
+                (self.page, self.tabs[Page::Fx as usize]) = (Page::Fx, FX_SENDS_TAB as u8);
+            }
+            SendTap::ReverbType => self.question = Some(Question::ReverbType),
+            SendTap::DelayType => self.question = Some(Question::DelayType),
+            _ => switch(&mut project.sends, tap, project.tempo),
+        }
     }
 
     /// Change the chosen insert, unless it might take more time than there is (#48).
@@ -893,9 +903,9 @@ impl Ui {
                 }
             }
             // As long as their meters are.
-            Held::Return(place) => project.sends.returns[place] = moved(100, 360),
+            Held::Return(place) => project.sends.returns[place] = moved(100, 290),
             Held::Master => {
-                let master = moved(100, 312);
+                let master = moved(100, 214);
                 if master != self.extras.master {
                     self.extras.master = master;
                     self.volumes_turned = Some(self.now);
@@ -924,16 +934,12 @@ fn next_key_sound(project: &Project, key: u8) -> u8 {
     sidechain::code(track, next)
 }
 
-/// The two switches of the Mixer's Master tab, and the send delay's unit.
-fn switch(sends: &mut Sends, tap: Tap, tempo: u16) {
+/// Peaks on the Mixer's Master tab, and the switches of the sends.
+fn switch(sends: &mut Sends, tap: SendTap, tempo: u16) {
     let switch = match tap {
-        Tap::Loud => &mut sends.loud,
-        Tap::SendPingPong => &mut sends.ping_pong,
-        Tap::Cloud => {
-            (sends.cloud, sends.freeze) = (!sends.cloud, false);
-            return;
-        }
-        Tap::Freeze => &mut sends.freeze,
+        SendTap::Peaks => &mut sends.loud,
+        SendTap::PingPong => &mut sends.ping_pong,
+        SendTap::Freeze => &mut sends.freeze,
         _ => {
             sends.returns[4] = effects::other_unit(sends.returns[4], tempo);
             return;

@@ -524,6 +524,12 @@ fn returns(sends: &mut Sends, json: &mut Json) -> Result<(), Error> {
             list(json, sends.eq.as_flattened_mut())?;
         } else if name == "fill" {
             list(json, &mut sends.fill)?;
+        } else if name == "delay_type" {
+            sends.delay_type = word(json, &DELAY_TYPES)?;
+        } else if name == "flutter" {
+            sends.flutter = int(json)?;
+        } else if name == "delay_tone" {
+            sends.delay_tone = int(json)?;
         } else if name == "cloud" {
             sends.cloud = json.boolean()?;
         } else if name == "shimmer" {
