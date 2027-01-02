@@ -30,14 +30,16 @@ A name ending in `Knobs` is the same screen with the knob drawer open.
 | `Presets*` | browsing, playing, saving and the menu |
 | `Pads*`, `SystemMenu` | the pads' levels, and the menu that opens them |
 | `Proj*`, `System*`, `Monitor`, `BentoMenu` | Proj's tabs: the song (`Proj`), the projects (`ProjLoad`), unsaved changes, setup (`System`) and the bento with its monitor |
-| `Mix`, `Mix2` | the tracks, and the sends. The Master tab isn't drawn yet |
-| `Fx*` | the effects of a track, and of the whole mix, and the list to pick one from |
+| `Mix`, `Mix2`, `MixMaster*` | the tracks, what they send, and the levels of the sends and the master |
+| `Fx*` | the effects of a track, of the two sends and of the whole mix, and the lists to pick one from |
 
 ## Where the code differs
 
 The screens in `proto/src/ui/`, which both the bento and the [prototype](../prototype.md) show,
 follow the canvas. Where the engine or the card can't give what it shows:
 
+- `FxSends*`, `FxSendList` and `MixMaster*` aren't built yet: the sends are still set on the
+  Mixer's Master tab, "Peaks" is the "Loud" switch there, and there is no tape delay.
 - "Load sample" doesn't work yet (#55). A sampler or granular track is made from the chosen
   sound, in Inst's menu.
 - Scene transitions make no sound.

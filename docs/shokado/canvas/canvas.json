@@ -66,14 +66,6 @@
       "x": 1360,
       "y": 10000
     },
-    "Mix2Knobs.dc.html": {
-      "h": 800,
-      "is_interactive": true,
-      "title": "Mixer: sends and master, knob turned",
-      "w": 1280,
-      "x": 1360,
-      "y": 10880
-    },
     "MixKnobs.dc.html": {
       "h": 800,
       "is_interactive": true,
@@ -521,6 +513,46 @@
       "w": 1280,
       "x": 2720,
       "y": 14000
+    },
+    "MixMaster.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Mixer: master",
+      "w": 1280,
+      "x": 2720,
+      "y": 10000
+    },
+    "MixMasterKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Mixer: master, knob turned",
+      "w": 1280,
+      "x": 2720,
+      "y": 10880
+    },
+    "FxSends.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: sends",
+      "w": 1280,
+      "x": 4080,
+      "y": 14000
+    },
+    "FxSendsKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: sends, knob turned",
+      "w": 1280,
+      "x": 4080,
+      "y": 14880
+    },
+    "FxSendList.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: the list for a send",
+      "w": 1280,
+      "x": 5440,
+      "y": 14000
     }
   },
   "order": [
@@ -554,7 +586,7 @@
     "Mix.dc.html",
     "Mix2.dc.html",
     "MixKnobs.dc.html",
-    "Mix2Knobs.dc.html",
+    "MixMasterKnobs.dc.html",
     "PresetsPlaying.dc.html",
     "Scene.dc.html",
     "SceneMenu.dc.html",
@@ -580,7 +612,11 @@
     "Ready.dc.html",
     "Lfo.dc.html",
     "BentoMenu.dc.html",
-    "FxList.dc.html"
+    "FxList.dc.html",
+    "MixMaster.dc.html",
+    "FxSends.dc.html",
+    "FxSendsKnobs.dc.html",
+    "FxSendList.dc.html"
   ],
   "pages": [],
   "title": "Shokado design A"
