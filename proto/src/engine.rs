@@ -1330,10 +1330,12 @@ pub struct Engine {
     /// Of each track, then of the master.
     eqs: [Eq; CHAINS],
     /// With Loud on, the four mixes and what is resampled are clipped instead, a moment at a
-    /// time. The mixes of the moment given last are kept for [`Engine::outputs`].
+    /// time.
     loud: bool,
     clippers: [[Clipper; 2]; 5],
-    at_the_outputs: [[f32; 2]; 4],
+    /// This block as the outputs get it: the headphones, then Out 1 to 3. Worked out a
+    /// block at a time, which takes far less than a moment at a time.
+    frames: [[[i32; 2]; 4]; BLOCK],
     /// The volumes of the headphones and of everything, and of Out 1 to 3 on top of it.
     master: f32,
     outputs: [f32; 3],
@@ -1403,7 +1405,7 @@ impl Engine {
             loud: false,
             eqs: [Eq::NONE; CHAINS],
             clippers: [[Clipper::NONE; 2]; 5],
-            at_the_outputs: [[0.0; 2]; 4],
+            frames: [[[0; 2]; 4]; BLOCK],
             master: 1.0,
             outputs: [1.0; 3],
             delays: None,
@@ -1476,7 +1478,7 @@ impl Engine {
             addr_of_mut!((*new).loud).write(false);
             addr_of_mut!((*new).eqs).write([Eq::NONE; CHAINS]);
             addr_of_mut!((*new).clippers).write([[Clipper::NONE; 2]; 5]);
-            addr_of_mut!((*new).at_the_outputs).write([[0.0; 2]; 4]);
+            addr_of_mut!((*new).frames).write([[[0; 2]; 4]; BLOCK]);
             addr_of_mut!((*new).master).write(1.0);
             addr_of_mut!((*new).outputs).write([1.0; 3]);
             addr_of_mut!((*new).delays).write(None);
@@ -2453,9 +2455,51 @@ impl Engine {
         }
         let fill = self.fill_now(source.project, tempo);
         self.run_effects(source, apart, fill);
-        self.limit();
+        let peaks = self.limit();
         self.loud = source.project.sends.loud;
         self.record_take();
+        self.turn_out(peaks);
+    }
+
+    /// Turn this block into what each pair of outputs gets, from how loud each mix is.
+    fn turn_out(&mut self, peaks: [f32; 4]) {
+        // At most `LOUDEST` percent, so this always fits.
+        let full = self.loudness as f32 / 100.0 * 2_147_483_392.0;
+        // Nothing goes to a jack alone, so the headphones get the master mix as it is.
+        let master_alone = self.direct.iter().all(|mix| loudest(mix) == 0.0);
+        for (place, peak) in peaks.into_iter().enumerate() {
+            let click = usize::from(self.click.output) == place;
+            // The clipper still rings after its input has gone quiet.
+            if peak == 0.0 && !click && !self.loud {
+                for moment in &mut self.frames {
+                    moment[place] = [0; 2];
+                }
+                continue;
+            }
+            let volume = match place.checked_sub(1) {
+                Some(jack) => self.master * self.outputs[jack],
+                None => self.master,
+            };
+            let limiter = self.limiters[place];
+            let mut clipper = self.clippers[place];
+            for at in 0..BLOCK {
+                let mix = match place {
+                    0 if master_alone => self.block[at],
+                    0 => self.everything(at),
+                    _ => self.jacks(at)[place - 1],
+                };
+                let heard = if self.loud {
+                    clip(&mut clipper, mix)
+                } else {
+                    let turned = limiter.at((at + 1) as f32 / BLOCK as f32);
+                    mix.map(|x| soft(x * turned))
+                };
+                let click = if click { self.clicks[at] } else { 0.0 };
+                self.frames[at][place] =
+                    heard.map(|x| ((x * volume + click).clamp(-1.0, 1.0) * full) as i32);
+            }
+            self.clippers[place] = clipper;
+        }
     }
 
     /// Add every voice that sounds to its track, `now` moments from `done` on. Returns the
@@ -2524,21 +2568,32 @@ impl Engine {
         self.clippers[4] = clipper.get();
     }
 
-    /// See how loud this block of each mix is.
-    fn limit(&mut self) {
-        let mut peaks = [0.0_f32; 4];
-        for at in 0..BLOCK {
-            let (jacks, all) = (self.jacks(at), self.everything(at));
-            for side in 0..2 {
-                peaks[0] = peaks[0].max(libm::fabsf(all[side]));
-                for (peak, mix) in peaks[1..].iter_mut().zip(jacks) {
-                    *peak = peak.max(libm::fabsf(mix[side]));
-                }
-            }
-        }
+    /// See how loud this block of each mix is: the master mix with all that goes to a jack
+    /// alone, then Out 1 to 3.
+    fn limit(&mut self) -> [f32; 4] {
+        let first = if self.out_1_alone {
+            &self.direct[0]
+        } else {
+            &self.block
+        };
+        let mut peaks = [
+            0.0,
+            loudest(first),
+            loudest(&self.direct[1]),
+            loudest(&self.direct[2]),
+        ];
+        peaks[0] = if self.direct.iter().all(|mix| loudest(mix) == 0.0) {
+            loudest(&self.block)
+        } else {
+            (0..BLOCK).fold(0.0, |peak, at| {
+                let all = self.everything(at);
+                peak.max(libm::fabsf(all[0])).max(libm::fabsf(all[1]))
+            })
+        };
         for (limiter, peak) in self.limiters.iter_mut().zip(peaks) {
             limiter.block(peak);
         }
+        peaks
     }
 
     /// The inserts of each track, then what comes back from the sends, then the master's
@@ -2561,13 +2616,14 @@ impl Engine {
             }
             self.run_chain(project, track);
             self.run_fill(project, track, (filling, time));
-            let out = meter(&mut self.levels[track], &self.buses[track], 1.0);
+            let goes = &project.tracks[track];
+            let mix = mix_of(&mut self.block, &mut self.direct, goes);
+            let out = meter_into(&mut self.levels[track], &self.buses[track], mix);
             self.still[track] = if silent && out <= sends::QUIET {
                 self.still[track].saturating_add(BLOCK as u32)
             } else {
                 0
             };
-            let goes = &project.tracks[track];
             if goes.output == MAIN {
                 let shares = self.sends_of(project, track);
                 self.returns.take(track, shares, &self.buses[track]);
@@ -2579,11 +2635,6 @@ impl Engine {
                     self.returns
                         .throw(transition::thrown(1.0), &self.buses[track]);
                 }
-            }
-            let mix = mix_of(&mut self.block, &mut self.direct, goes);
-            for (out, added) in mix.iter_mut().zip(&self.buses[track]) {
-                out[0] += added[0];
-                out[1] += added[1];
             }
         }
         let settings = Settings::of(project);
@@ -2714,14 +2765,7 @@ impl Engine {
         }
         let at = self.block_at;
         self.block_at += 1;
-        if self.loud {
-            let jacks = self.jacks(at);
-            let mixes = [self.everything(at), jacks[0], jacks[1], jacks[2]];
-            for (place, mix) in mixes.into_iter().enumerate() {
-                self.at_the_outputs[place] = clip(&mut self.clippers[place], mix);
-            }
-        }
-        self.out_moment(self.everything(at), self.master, 0, at)
+        self.frames[at][0]
     }
 
     /// For the moment that [`Engine::next`] just gave: what came back from the second chip,
@@ -2738,31 +2782,8 @@ impl Engine {
 
     /// Out 1 to 3 for the moment that [`Engine::next`] just gave.
     pub fn outputs(&self) -> [[i32; 2]; 3] {
-        let at = self.block_at.saturating_sub(1).min(BLOCK - 1);
-        let mixes = self.jacks(at);
-        core::array::from_fn(|n| {
-            let volume = self.master * self.outputs[n];
-            self.out_moment(mixes[n], volume, n as u8 + 1, at)
-        })
-    }
-
-    /// A moment of a mix for one pair of outputs, with the click if it goes there.
-    #[inline]
-    fn out_moment(&self, mix: [f32; 2], volume: f32, place: u8, at: usize) -> [i32; 2] {
-        let click = if self.click.output == place {
-            self.clicks[at]
-        } else {
-            0.0
-        };
-        // At most `LOUDEST` percent, so this always fits.
-        let full = self.loudness as f32 / 100.0 * 2_147_483_392.0;
-        let turned = self.limiters[usize::from(place)].at((at + 1) as f32 / BLOCK as f32);
-        let heard = if self.loud {
-            self.at_the_outputs[usize::from(place)]
-        } else {
-            mix.map(|x| soft(x * turned))
-        };
-        heard.map(|x| ((x * volume + click).clamp(-1.0, 1.0) * full) as i32)
+        let [_, first, second, third] = self.frames[self.block_at.saturating_sub(1).min(BLOCK - 1)];
+        [first, second, third]
     }
 }
 
@@ -2787,6 +2808,21 @@ fn meter(level: &mut [f32; 2], block: &[[f32; 2]], volume: f32) -> f32 {
     }
     for (level, loudest) in level.iter_mut().zip(loudest) {
         *level = level.max(loudest * volume);
+    }
+    loudest[0].max(loudest[1])
+}
+
+/// [`meter`] and adding to a mix, in one pass.
+fn meter_into(level: &mut [f32; 2], block: &[[f32; 2]; BLOCK], mix: &mut [[f32; 2]; BLOCK]) -> f32 {
+    let mut loudest = [0.0_f32; 2];
+    for (out, moment) in mix.iter_mut().zip(block) {
+        for side in 0..2 {
+            loudest[side] = loudest[side].max(libm::fabsf(moment[side]));
+            out[side] += moment[side];
+        }
+    }
+    for (level, loudest) in level.iter_mut().zip(loudest) {
+        *level = level.max(loudest);
     }
     loudest[0].max(loudest[1])
 }

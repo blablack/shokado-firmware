@@ -550,7 +550,7 @@ impl State {
         for moment in block {
             // A changed time glides there, so that it bends and doesn't click.
             self.length += ((target - self.length) * 0.0005).clamp(-0.5, 0.5);
-            let echo = [0, 1].map(|side| self.echo(line, self.length, side));
+            let echo = self.echoes(line, self.length);
             for (value, tone) in echo.iter().zip(&mut self.tone) {
                 *tone += (value - *tone) * open;
             }
@@ -568,6 +568,30 @@ impl State {
             self.filled = (self.filled + 1).min(LINE);
             *moment = [left * dry + first * mix, right * dry + second * mix];
         }
+    }
+
+    /// [`Self::echo`] of both sides, working out where to read only once: the same, and much
+    /// quicker.
+    #[inline]
+    fn echoes(&self, line: &[i16], length: f32) -> [f32; 2] {
+        let whole = length as usize;
+        // Right at the start of the line, where not all of it has anything yet.
+        if whole == 0 || whole >= self.filled {
+            return [0, 1].map(|side| self.echo(line, length, side));
+        }
+        let between = length - whole as f32;
+        let near = if whole > self.at {
+            self.at + LINE - whole
+        } else {
+            self.at - whole
+        };
+        let far = if near == 0 { LINE - 1 } else { near - 1 };
+        let pair = |at: usize| {
+            let pair = &line[2 * at..2 * at + 2];
+            [f32::from(pair[0]) / KEPT, f32::from(pair[1]) / KEPT]
+        };
+        let (near, far) = (pair(near), pair(far));
+        [0, 1].map(|side| near[side] + (far[side] - near[side]) * between)
     }
 
     /// What went into one side `length` moments ago. Silence from before anything did.

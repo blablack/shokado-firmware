@@ -270,3 +270,29 @@ fn a_compressor_says_what_it_takes_off_and_what_it_hears() {
     state.run(chosen(NONE), 1200, &mut block, None);
     assert_eq!((state.now().less, state.now().heard), (0.0, 0.0));
 }
+
+#[test]
+fn both_echoes_at_once_are_the_same_as_one_at_a_time() {
+    let line: Vec<i16> = (0..LINE_VALUES)
+        .map(|n| (n % 30_011) as i16 - 15_000)
+        .collect();
+    let mut state = State::NONE;
+    for at in [0, 1, 100, LINE - 1] {
+        for filled in [0, 1, 2, 50, LINE - 1, LINE] {
+            (state.at, state.filled) = (at, filled);
+            for length in [
+                0.0,
+                0.5,
+                1.0,
+                1.5,
+                49.25,
+                100.0,
+                101.75,
+                (LINE - 2) as f32 + 0.5,
+            ] {
+                let one = [0, 1].map(|side| state.echo(&line, length, side));
+                assert_eq!(state.echoes(&line, length), one, "{at} {filled} {length}");
+            }
+        }
+    }
+}

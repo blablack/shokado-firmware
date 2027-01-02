@@ -19,6 +19,10 @@
     *(.text.*13shokado_proto6engine*6Engine9strike_of*)
     *(.text.*13shokado_proto6engine*6Engine8fill_now*)
     *(.text.*13shokado_proto6engine*6Engine8run_fill*)
+    /* Starting a note and letting one go for want of time: once a note, not for each moment
+       of it. */
+    *(.text.*13shokado_proto6engine*6Engine5start*)
+    *(.text.*13shokado_proto6engine*6Engine11fade_oldest*)
     /* The screens ask for these on the second core, where they aren't built into them. */
     *(.text.*13shokado_proto6engine*6Engine8position*)
     *(.text.*13shokado_proto6engine*10SampleInfo6values*)
