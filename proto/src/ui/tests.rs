@@ -1142,6 +1142,14 @@ fn a_painter_makes_the_same_picture() {
         calls: 0,
     };
     canvas::turn_letters(&mut turned.letters);
+    // Painted with only what changed since the screen before.
+    let mut kept = Turned {
+        picture: vec![0; WIDTH * HEIGHT],
+        letters: turned.letters.clone(),
+        calls: 0,
+    };
+    let (mut prints, mut known) = (tiles::Prints::NONE, false);
+    let mut ops = vec![tiles::Op::NONE; 16_384];
     let mut setup = Setup::new();
     let mut most = 0;
     let mut same = |setup: &mut Setup| {
@@ -1163,11 +1171,33 @@ fn a_painter_makes_the_same_picture() {
             assert_eq!(*pixel, want, "page {:?} at {x} {y}", setup.ui.page());
         }
         most = most.max(turned.calls);
+        for again in [false, true] {
+            kept.calls = 0;
+            tiles::paint_changes(&mut prints, known, &mut ops, &mut kept, |canvas| {
+                setup.ui.draw(canvas, &studio);
+            });
+            known = true;
+            assert!(!again || kept.calls == 0, "nothing changed");
+            assert!(kept.picture == turned.picture, "page {:?}", setup.ui.page());
+        }
     };
     every_screen(&mut setup, &mut same);
     setup.press(PROJ);
     setup.tap(Tap::Menu);
     same(&mut setup);
+    // With too little room for the list, all of it is painted.
+    let studio = Studio {
+        engine: &mut setup.engine,
+        project: &mut setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+    };
+    kept.calls = 0;
+    let mut little = [tiles::Op::NONE; 4];
+    tiles::paint_changes(&mut prints, true, &mut little, &mut kept, |canvas| {
+        setup.ui.draw(canvas, &studio);
+    });
+    assert!(kept.calls > 4 && kept.picture == turned.picture);
     println!("at most {most} boxes and letters");
 }
 

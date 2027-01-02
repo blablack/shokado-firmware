@@ -6,8 +6,8 @@ use core::mem::size_of;
 
 use shokado_proto::engine::{Bank, Engine};
 use shokado_proto::project::Project;
-use shokado_proto::ui::canvas::Canvas;
-use shokado_proto::ui::{Studio, Ui, HEIGHT, WIDTH};
+use shokado_proto::ui::tiles::{self, Op, Prints};
+use shokado_proto::ui::{Studio, Ui};
 
 use crate::blitter::Blitter;
 use crate::display::Display;
@@ -21,9 +21,11 @@ use crate::timing::{self, Part};
 /// the bank are too big for it: the second core reads those where they are.
 const UI: u32 = 0x3000_A000;
 const ENGINE: u32 = 0x3001_4000;
+/// What each of the two pictures holds, so that only what changes is painted.
+const PRINTS: u32 = ENGINE - size_of::<[Prints; 2]>() as u32;
 const END: u32 = 0x3003_5000;
 const _: () = assert!(crate::far::END <= UI);
-const _: () = assert!(size_of::<Ui>() <= (ENGINE - UI) as usize);
+const _: () = assert!(size_of::<Ui>() <= (PRINTS - UI) as usize);
 const _: () = assert!(size_of::<Engine>() <= (END - ENGINE) as usize);
 
 /// A picture that we have waited this long for won't come. The loop can be busy for longer
@@ -46,7 +48,19 @@ pub struct SecondScreen {
     /// How long the last one took, and all of them since the monitor asked.
     pub last_ms: u32,
     drawing_ms: u32,
+    /// Which pictures hold what their prints say. Not after anything else drew into them.
+    known: [bool; 2],
 }
+
+/// Where the second core writes down a picture before it paints it, behind the file that
+/// is read. Of the big memory, as it is much: at most about 5500 boxes and letters.
+const LIST: u32 = 0xC420_0000;
+const LIST_LEN: usize = 16_384;
+const _: () = assert!(crate::files::FILE as u64 + crate::files::FILE_MAX <= LIST as u64);
+const _: () = assert!(LIST as usize + size_of::<[Op; LIST_LEN]>() <= PROJECT as usize);
+
+/// The job's argument: which picture, and whether it is known.
+const KNOWN: u32 = 2;
 
 impl SecondScreen {
     /// Call at each turn. False: the second core doesn't draw, so the caller must.
@@ -91,7 +105,10 @@ impl SecondScreen {
             display.forget();
             copy(ui, UI);
             copy(&*studio.engine, ENGINE);
-            second_core::run(draw_picture, 1 - screen::front() as u32);
+            let hidden = 1 - screen::front();
+            let known = if self.known[hidden] { KNOWN } else { 0 };
+            self.known[hidden] = true;
+            second_core::run(draw_picture, hidden as u32 | known);
             self.since = Some(now);
             (self.waited, self.looked) = (0, now);
         }
@@ -110,6 +127,8 @@ impl SecondScreen {
     pub fn rest(&mut self) {
         second_core::rest();
         self.since = None;
+        // What comes now may draw into the pictures.
+        self.known = [false; 2];
     }
 }
 
@@ -119,7 +138,8 @@ fn copy<T>(from: &T, to: u32) {
 }
 
 /// Runs on the second core. 0 if the blitter failed.
-extern "C" fn draw_picture(picture: u32) -> u32 {
+extern "C" fn draw_picture(job: u32) -> u32 {
+    let (picture, known) = (job & !KNOWN, job & KNOWN != 0);
     // Safe: the M7 wrote the copies before it gave this job, and leaves them alone until it
     // is done. The project and the bank it may change meanwhile, which shows in part until
     // the next picture: every number that is used to look something up is checked where it
@@ -134,7 +154,12 @@ extern "C" fn draw_picture(picture: u32) -> u32 {
             data: core::slice::from_raw_parts(POOL as *const i16, POOL_LEN),
         };
         let mut blitter = Blitter::new(picture as usize);
-        ui.draw(&mut Canvas::painter(&mut blitter, WIDTH, HEIGHT), &studio);
+        // Only this job uses them.
+        let painted = &mut (*(PRINTS as *mut [Prints; 2]))[picture as usize];
+        let list = core::slice::from_raw_parts_mut(LIST as *mut Op, LIST_LEN);
+        tiles::paint_changes(painted, known, list, &mut blitter, |canvas| {
+            ui.draw(canvas, &studio);
+        });
         u32::from(blitter.finish())
     }
 }

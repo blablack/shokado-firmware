@@ -268,6 +268,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Full battery saved while off (#194), same build | **Not tried on a bento**, only in the tests and the emulator |
 | Smooth tab icons, EQ knobs, send dots, track icons and wavetable curves, build loaded over USB (not committed) | Looked at in pictures over USB, 2027-01-01, before a last change to the EQ icon, which is only seen in the simulator. Pictures while knobs turn: Mixer EQ at most 43 ms (26 on the flashed build), wavetable with one table 40. Not seen by the user |
 | The work for #194, #195, #191, #116 and the smoother icons and knobs, `bento1.bin` put on the card over USB (not committed), our `bento2.bin` unchanged | **Looks all good**, reported 2027-01-01 after it was put on the card to be flashed. What was tried isn't known, and a full battery charged while off (#194) in particular. The flash isn't compared with the build |
+| Only the tiles that changed are painted (`ui/tiles.rs`), build loaded over USB (not committed) | **Works**, 2027-01-02, pictures over USB, not seen by the user. Screen core on Proj, Bento with nothing playing: 44% and 14 ms a picture on the flashed build, 18% and 6 ms with it. Mixer EQ, loaded builds: 24 ms a picture still, about 34 while knobs turn (43 before). Going through a page and then again to paint it was tried first, and made turning slower (59 ms) |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -750,6 +751,8 @@ The M4 draws the groovebox's screens, the M7 does the sound and everything else 
   forbidden access.
 - The blitter (DMA2D) ignores all memory protection. `blitter.rs` checks that every box is on
   the screen, and the emulator fails on a write outside the hidden picture. Keep both.
+- It paints only the 80x80 tiles that changed since that picture was painted (`ui/tiles.rs`). So
+  whatever else draws into a picture must go through `SecondScreen::rest` first, or old tiles stay.
 - The canvas draws in two ways, into pixels (PC, M7) and through a `Painter` (the blitter). A
   new way of drawing needs both, and `a_painter_makes_the_same_picture` must cover it.
 - Whatever it uses of the big memory must be in `tests/second_core.py` too.

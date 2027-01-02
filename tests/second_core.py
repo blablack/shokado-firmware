@@ -34,6 +34,7 @@ PROJECT = (0xC4400000, 0x100000)
 PICTURES = [(0xC0000000, 0x12C000), (0xC4800000, 0x12C000)]
 POOL = (0xC4E00000, 0x100000)
 LETTERS = (0xC0140000, 0xC0000)  # turned, for the blitter
+LIST = (0xC4200000, 0x40000)  # a picture written down, before it is painted
 DMA2D = 0x52001000
 FILL, BLEND = 3 << 16, 2 << 16
 
@@ -126,7 +127,7 @@ class SecondCore:
         for base in (0x40000000, 0x50000000, 0x52000000, 0x58000000, 0xE0000000):
             uc.mmio_map(base, 0x100000, self.read, base, self.write, base)
         sleep_search = uc.hook_add(UC_HOOK_CODE, self.on_code)
-        for base, size in [*PICTURES, PROJECT, POOL, LETTERS]:
+        for base, size in [*PICTURES, PROJECT, POOL, LETTERS, LIST]:
             uc.mem_map(base, size)
         self.blitter = Blitter(uc, self.regs)
         # Only this word: the emulator goes wrong when it watches what drawing writes.
@@ -190,7 +191,7 @@ class SecondCore:
         self.uc.mem_write(SHARED, bytes(m7.mem_read(SHARED, SHARED_LEN)))
         self.uc.mem_write(RAM, bytes(m7.mem_read(RAM, RAM_LEN)))
         if job:
-            for base, size in [*PICTURES, PROJECT, POOL, LETTERS]:
+            for base, size in [*PICTURES, PROJECT, POOL, LETTERS, LIST]:
                 self.uc.mem_write(base, bytes(m7.mem_read(base, size)))
             # What the job may draw into is what the M7 says, and never what is shown.
             argument = struct.unpack("<I", m7.mem_read(JOB + 4, 4))[0]

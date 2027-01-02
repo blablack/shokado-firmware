@@ -7,6 +7,7 @@
 //! |----------------------|----------------------------------------|
 //! | C0140000 - C01FFFFF  | the letters for the blitter, blitter.rs |
 //! | C0200000 - C41FFFFF  | the file being read, see files.rs      |
+//! | C4200000 - C423FFFF  | a picture written down, second_screen.rs |
 //! | C4400000 - C44AFFFF  | the project                            |
 //! | C44B0000 - C44CFFFF  | file names while loading               |
 //! | C44D0000 - C44EFFFF  | the folder in the preset browser       |

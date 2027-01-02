@@ -31,6 +31,7 @@ mod scenes;
 mod split;
 #[cfg(test)]
 mod tests;
+pub mod tiles;
 mod wave;
 mod zoom;
 
